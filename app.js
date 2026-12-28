@@ -758,6 +758,26 @@ Promise.all(items.filter((x) => x.brand && x.brand.slug && !x.brand.path).map(as
   .then((loaded) => { if (loaded.some(Boolean)) { commit(items); if (!draft) renderHome(); } });
 
 // Eine neue Version wird sofort übernommen, aber nie mitten in einer Eingabe.
+// Chrome auf Android meldet der installierten App manchmal eine zu große Höhe, vor allem nach einem Neuladen.
+// Dann läge der Knopf unten halb hinter der Navigationsleiste. Deshalb hier auf die sichtbare Höhe begrenzen.
+const fitHeight = () => {
+  const root = document.documentElement;
+  root.style.removeProperty('--visible-height');
+  const full = document.querySelector('.screen:not([hidden])').offsetHeight;
+  let height = full;
+  const view = window.visualViewport;
+  // Ein deutlich kleinerer Ausschnitt ist die Tastatur, die soll das Layout nicht stauchen.
+  if (view && view.scale === 1 && full - view.height < 120) height = Math.min(height, Math.floor(view.height));
+  // Höher als der Bildschirm geht nicht: dann ist die Statusleiste doppelt gezählt.
+  if (height > screen.height) height -= parseFloat(getComputedStyle(document.querySelector('.summary')).paddingTop) - 20;
+  if (height < full) root.style.setProperty('--visible-height', height + 'px');
+};
+fitHeight();
+window.addEventListener('resize', fitHeight);
+window.addEventListener('pageshow', fitHeight);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitHeight);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fitHeight(); });
+
 if ('serviceWorker' in navigator) {
   let known = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {

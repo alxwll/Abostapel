@@ -24,7 +24,9 @@ p { margin: 0; }
 
 .screen {
   height: 100vh;
-  height: 100dvh;
+  /* svh statt dvh: Installiert rechnet Chrome auf Android die Systemleisten sonst manchmal als eingeklappt. */
+  height: 100svh;
+  height: var(--visible-height, 100svh);
   max-width: 480px;
   margin: 0 auto;
   display: flex;
