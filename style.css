@@ -188,5 +188,5 @@ details ol { margin: 0; padding-left: 20px; font-size: 14px; }
 details li { margin-bottom: 8px; }
 details a { color: var(--ink); }
 button:disabled { opacity: 0.6; cursor: default; }
-.version { margin: -12px 0 12px; }
+.version { margin: 8px 0 -10px; font-size: 12px; line-height: 1; text-align: center; color: var(--muted); }
 .data-buttons button, #data-close { min-height: 48px; font-size: 16px; }
