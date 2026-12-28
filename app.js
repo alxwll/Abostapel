@@ -404,8 +404,20 @@ const mailReminders = () => items.filter((x) => x.mail && openRemind(x)).map((x)
   date: x.remind,
   subject: 'Abo-Erinnerung: ' + x.name,
   text: x.name + ': ' + euro(x.cents) + (x.yearly ? ' pro Jahr' : ' pro Monat') + '\n'
-    + (x.cancelled ? 'Gekündigt, läuft aus am ' : 'Nächste Abbuchung: ') + german(nextDue(x, x.remind)) + (x.cancelled ? '' : '\n\nBrauchst du das Abo noch?')
+    + (x.cancelled ? 'Gekündigt, läuft aus am ' : 'Nächste Abbuchung: ') + german(nextDue(x, x.remind)) + (x.cancelled ? '' : '\n\nBrauchst du das Abo noch?'),
+  look: {
+    name: x.name,
+    price: euro(x.cents),
+    period: x.yearly ? 'pro Jahr' : 'pro Monat',
+    label: x.cancelled ? 'Gekündigt, läuft aus am' : 'Nächste Abbuchung',
+    day: german(nextDue(x, x.remind)),
+    question: x.cancelled ? '' : 'Brauchst du das Abo noch?',
+    color: colorOf(x),
+    ink: inkOn(colorOf(x))
+  }
 }));
+const MAIL_VERSION = 2; // steht auch in mail-skript.txt
+const OLD_SCRIPT = 'Dein Google-Skript ist noch die erste Fassung, die Mails kommen als einfacher Text. Wie du es austauschst, steht unter „Skript einrichten“.';
 const MAIL_ERRORS = {
   mail: 'Diese Mailadresse nimmt das Skript nicht an.',
   einrichten: 'Im Skript fehlt noch Schritt 3: Führe dort einmal „einrichten“ aus.'
@@ -420,6 +432,7 @@ const callScript = async (setup, body) => {
     clearTimeout(timer);
   } catch { throw new Error('Das Skript antwortet nicht. Prüfe Internet und Adresse, und ob beim Bereitstellen als Zugriff „Jeder“ gewählt ist.'); }
   if (!data || !data.ok) throw new Error(MAIL_ERRORS[data && data.error] || 'Das Skript meldet einen Fehler. Kopiere es neu und stelle es noch einmal bereit.');
+  return data.version || 1;
 };
 // Überträgt nur, wenn sich etwas geändert hat. Klappt es nicht, folgt der nächste Versuch beim Öffnen oder sobald wieder Internet da ist.
 const syncMail = async () => {
@@ -429,9 +442,9 @@ const syncMail = async () => {
   mailBusy = true;
   let done = false;
   try {
-    await callScript(setup, { action: 'sync', reminders });
+    const version = await callScript(setup, { action: 'sync', reminders });
     done = true;
-    if (mailSetup === setup) storeMail({ ...setup, synced: state });
+    if (mailSetup === setup) storeMail({ ...setup, version, synced: state });
   } catch (e) {
     if (mailSetup === setup && !draft) message('Mail-Erinnerungen noch nicht übertragen, die App versucht es später noch einmal. ' + e.message);
   } finally { mailBusy = false; }
@@ -447,7 +460,8 @@ const openMail = () => {
   $('mail-off').hidden = !mailSetup;
   $('mail-guide').open = !mailSetup;
   const n = mailReminders().length, current = mailSetup && mailSetup.synced === JSON.stringify([mailSetup.to, mailReminders()]);
-  mailStatus(!mailSetup ? '' : !current ? 'Eingerichtet, aber noch nicht alles übertragen.' : n ? 'Aktiv: ' + (n === 1 ? '1 Mail' : n + ' Mails') + ' geplant.' : 'Aktiv. Noch bei keinem Abo angehakt.');
+  const old = mailSetup && (mailSetup.version || 1) < MAIL_VERSION ? ' ' + OLD_SCRIPT : '';
+  mailStatus(!mailSetup ? '' : (!current ? 'Eingerichtet, aber noch nicht alles übertragen.' : n ? 'Aktiv: ' + (n === 1 ? '1 Mail' : n + ' Mails') + ' geplant.' : 'Aktiv. Noch bei keinem Abo angehakt.') + old);
   $('mail').showModal();
 };
 const saveMail = async () => {
@@ -458,14 +472,14 @@ const saveMail = async () => {
   mailWorking(true);
   mailStatus('Testmail wird gesendet …');
   try {
-    await callScript(setup, { action: 'test' });
+    setup.version = await callScript(setup, { action: 'test' });
     await mailIdle();
     // Ein früher eingetragenes Skript soll nichts mehr doppelt schicken
     if (mailSetup && mailSetup.url !== url) await callScript(mailSetup, { action: 'sync', reminders: [] }).catch(() => {});
     storeMail(setup);
     $('mail-off').hidden = false;
     $('mail-guide').open = false;
-    mailStatus('Testmail an ' + to + ' ist unterwegs. Schau auch im Spam nach. Im Abo kannst du jetzt „Zusätzlich per Mail erinnern“ anhaken.');
+    mailStatus('Testmail an ' + to + ' ist unterwegs. Schau auch im Spam nach. Im Abo kannst du jetzt „Zusätzlich per Mail erinnern“ anhaken.' + (setup.version < MAIL_VERSION ? ' ' + OLD_SCRIPT : ''));
     renderHome();
     syncMail();
   } catch (e) { mailStatus(e.message, true); }

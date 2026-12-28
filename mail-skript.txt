@@ -4,6 +4,8 @@
 
 const ZONE = 'Europe/Berlin';
 const STUNDE = 7; // Mails gehen täglich zwischen 7 und 8 Uhr raus
+const APP = 'https://alxwll.github.io/Abostapel/';
+const VERSION = 2;
 
 // Einmal von Hand ausführen: fragt nach dem Zugriff und legt den täglichen Lauf an.
 function einrichten() {
@@ -17,7 +19,7 @@ function taeglich() {
 }
 
 function doGet() {
-  return antwort_({ ok: true, app: 'abostapel' });
+  return antwort_({ ok: true, app: 'abostapel', version: VERSION });
 }
 
 // Die App schickt { action: 'test' | 'sync', device, to, reminders }.
@@ -30,15 +32,16 @@ function doPost(e) {
     const hatLauf = ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'taeglich');
     if (!hatLauf) return antwort_({ ok: false, error: 'einrichten' });
     if (data.action === 'test') {
-      MailApp.sendEmail({ to: to, subject: 'Abostapel: Testmail', body: 'Die Mail-Erinnerung funktioniert.', name: 'Abostapel' });
-      return antwort_({ ok: true });
+      const muster = { name: 'Beispiel-Abo', price: '9,99 €', period: 'pro Monat', label: 'Testmail', day: 'Es klappt', question: 'So sehen deine Erinnerungen ab jetzt aus.', color: '#5B3FD6', ink: '#ffffff' };
+      senden_(to, 'Abostapel: Testmail', 'Die Mail-Erinnerung funktioniert.', muster);
+      return antwort_({ ok: true, version: VERSION });
     }
     if (data.action !== 'sync' || !Array.isArray(data.reminders) || data.reminders.length > 300) return antwort_({ ok: false, error: 'daten' });
     return antwort_(mitSperre_(() => {
       const count = speichern_(data.device, to, data.reminders);
       // Kommt etwas für heute erst nach dem täglichen Lauf an, geht es sofort raus.
       if (Number(Utilities.formatDate(new Date(), ZONE, 'H')) > STUNDE) versenden_();
-      return { ok: true, count: count };
+      return { ok: true, count: count, version: VERSION };
     }));
   } catch (error) {
     console.error(error);
@@ -57,6 +60,7 @@ function speichern_(device, to, reminders) {
       date: r.date,
       subject: String(r.subject || '').replace(/\s+/g, ' ').slice(0, 150),
       text: String(r.text || '').slice(0, 1000),
+      look: aussehen_(r.look),
       sent: !!before && before.date === r.date && before.sent
     });
   });
@@ -71,13 +75,48 @@ function versenden_() {
     const r = JSON.parse(all[k]);
     if (r.sent || r.date > today) return;
     try {
-      MailApp.sendEmail({ to: r.to, subject: r.subject, body: r.text, name: 'Abostapel' });
+      senden_(r.to, r.subject, r.text, r.look);
       r.sent = true;
       store.setProperty(k, JSON.stringify(r));
     } catch (error) {
       console.error(error); // bleibt offen und wird beim nächsten Lauf noch einmal versucht
     }
   });
+}
+
+function senden_(to, subject, text, look) {
+  const mail = { to: to, subject: subject, body: text + '\n\n' + APP, name: 'Abostapel' };
+  if (look) mail.htmlBody = gestalten_(look);
+  MailApp.sendEmail(mail);
+}
+
+// Nimmt nur kurze Texte und echte Farbwerte an. Fehlt etwas, bleibt es bei der Textmail.
+function aussehen_(look) {
+  if (!look || !look.name || !/^#[0-9a-f]{6}$/i.test(look.color) || !/^#[0-9a-f]{6}$/i.test(look.ink)) return null;
+  const kurz = (v) => String(v || '').slice(0, 100);
+  return { name: kurz(look.name), price: kurz(look.price), period: kurz(look.period), label: kurz(look.label), day: kurz(look.day), question: kurz(look.question), color: look.color, ink: look.ink };
+}
+
+function gestalten_(look) {
+  const sicher = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const schrift = "font-family:'Schibsted Grotesk','Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
+  const buchstabe = (Array.from(look.name.trim())[0] || '?').toUpperCase();
+  return '<div style="margin:0;padding:24px 12px;background:#e8ecf3">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%;max-width:440px;margin:0 auto;border-collapse:separate">'
+    + '<tr><td bgcolor="' + look.color + '" style="padding:28px 24px 32px;background:' + look.color + ';color:' + look.ink + ';border-radius:20px 20px 0 0;' + schrift + '">'
+    + '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
+    + '<td width="44" valign="top"><div style="width:44px;height:44px;line-height:44px;text-align:center;border-radius:12px;background:' + look.ink + ';color:' + look.color + ';font-size:22px;font-weight:800;' + schrift + '">' + sicher(buchstabe) + '</div></td>'
+    + '<td valign="middle" style="padding-left:14px;color:' + look.ink + ';font-size:22px;line-height:1.2;font-weight:700;word-break:break-word;' + schrift + '">' + sicher(look.name) + '</td></tr></table>'
+    + '<div style="margin-top:36px;font-size:44px;line-height:1;font-weight:800;letter-spacing:-1px;color:' + look.ink + '">' + sicher(look.price) + '</div>'
+    + '<div style="margin-top:8px;font-size:16px;color:' + look.ink + '">' + sicher(look.period) + '</div>'
+    + '</td></tr>'
+    + '<tr><td bgcolor="#ffffff" style="padding:24px;background:#ffffff;border-radius:0 0 20px 20px;color:#14213d;' + schrift + '">'
+    + '<div style="font-size:14px;color:#4d5a75">' + sicher(look.label) + '</div>'
+    + '<div style="margin-top:2px;font-size:22px;font-weight:700;color:#14213d">' + sicher(look.day) + '</div>'
+    + (look.question ? '<div style="margin-top:18px;font-size:16px;line-height:1.45;color:#14213d">' + sicher(look.question) + '</div>' : '')
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px"><tr><td align="center" bgcolor="#14213d" style="background:#14213d;border-radius:16px">'
+    + '<a href="' + APP + '" style="display:block;padding:16px;color:#ffffff;font-size:17px;font-weight:700;text-decoration:none;' + schrift + '">In Abostapel öffnen</a></td></tr></table>'
+    + '</td></tr></table></div>';
 }
 
 function mitSperre_(arbeit) {
