@@ -52,16 +52,17 @@ const Xlsx = (() => {
   /* Schreiben: Zellen sind [Wert, Stil] oder null, Zahlen bleiben Zahlen */
   const escape = (s) => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const letter = (i) => String.fromCharCode(65 + i);
-  const write = ({ name, columns, rows, styles, lists = [] }) => {
+  const write = ({ name, columns, rows, styles, lists = [], link = null }) => {
     const cell = (c, x, y) => {
       if (!c) return '';
       const ref = `r="${letter(x)}${y + 1}" s="${c[1]}"`;
       return typeof c[0] === 'number' ? `<c ${ref}><v>${c[0]}</v></c>` : `<c ${ref} t="inlineStr"><is><t xml:space="preserve">${escape(c[0])}</t></is></c>`;
     };
-    const sheet = `<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>`
+    const sheet = `<worksheet xmlns="${MAIN}" xmlns:r="${RELS}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>`
       + columns.map(([width, style], i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" style="${style}" customWidth="1"/>`).join('')
       + '</cols><sheetData>' + rows.map((r, y) => `<row r="${y + 1}">${r.map((c, x) => cell(c, x, y)).join('')}</row>`).join('') + '</sheetData>'
       + (lists.length ? `<dataValidations count="${lists.length}">` + lists.map(([range, options]) => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${range}"><formula1>"${escape(options.join(','))}"</formula1></dataValidation>`).join('') + '</dataValidations>' : '')
+      + (link ? `<hyperlinks><hyperlink ref="${link[0]}" r:id="rId1"/></hyperlinks>` : '')
       + '</worksheet>';
     return zip({
       '[Content_Types].xml': HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
@@ -69,6 +70,7 @@ const Xlsx = (() => {
       'xl/workbook.xml': HEAD + `<workbook xmlns="${MAIN}" xmlns:r="${RELS}"><sheets><sheet name="${escape(name)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
       'xl/_rels/workbook.xml.rels': HEAD + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RELS}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${RELS}/styles" Target="styles.xml"/></Relationships>`,
       'xl/styles.xml': HEAD + `<styleSheet xmlns="${MAIN}">${styles}</styleSheet>`,
+      ...(link ? { 'xl/worksheets/_rels/sheet1.xml.rels': HEAD + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RELS}/hyperlink" Target="${escape(link[1])}" TargetMode="External"/></Relationships>` } : {}),
       'xl/worksheets/sheet1.xml': HEAD + sheet
     });
   };

@@ -382,22 +382,24 @@ const count = (n) => n === 1 ? '1 Abo' : n + ' Abos';
 
 /* Excel */
 const SAMPLE = 'Muster: Netflix';
+const APP_URL = 'https://alxwll.github.io/Abostapel/';
 const COLUMNS = [['Name', 32, 9], ['Preis in Euro', 16, 2], ['Abrechnung', 16, 0], ['Nächste Abbuchung', 22, 3], ['Erinnern am', 18, 3], ['Gekündigt', 13, 0], ['Mitrechnen', 13, 0]];
 const EXCEL_STYLES = '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts>'
-  + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><i/><sz val="11"/><color rgb="FF8A4B00"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF4D5A75"/><name val="Calibri"/></font></fonts>'
+  + '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><i/><sz val="11"/><color rgb="FF8A4B00"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF4D5A75"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF0563C1"/><name val="Calibri"/></font></fonts>'
   + '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14213D"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE8B8"/></patternFill></fill></fills>'
-  + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10">'
-  // Stil: 0 normal, 1 Kopf, 2 Preis, 3 Datum, 4–6 Muster (Text, Preis, Datum), 7 Hinweis, 8 ganze Zahl, 9 Text
-  + [[0, 0, 0], [0, 1, 2], [164, 0, 0], [14, 0, 0], [0, 2, 3], [164, 2, 3], [14, 2, 3], [0, 3, 0], [1, 0, 0], [49, 0, 0]].map(([fmt, font, fill]) => `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>`).join('')
+  + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11">'
+  // Stil: 0 normal, 1 Kopf, 2 Preis, 3 Datum, 4–6 Muster (Text, Preis, Datum), 7 Hinweis, 8 ganze Zahl, 9 Text, 10 Link
+  + [[0, 0, 0], [0, 1, 2], [164, 0, 0], [14, 0, 0], [0, 2, 3], [164, 2, 3], [14, 2, 3], [0, 3, 0], [1, 0, 0], [49, 0, 0], [0, 4, 0]].map(([fmt, font, fill]) => `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>`).join('')
   + '</cellXfs><cellStyles count="1"><cellStyle name="Standard" xfId="0" builtinId="0"/></cellStyles>';
 // Excel zählt Tage ab dem 30.12.1899
 const EXCEL_ZERO = toDay('1899-12-30');
 const makeExcel = (rows, hints) => {
   const lines = [COLUMNS.map(([title]) => [title, 1]), ...rows], size = COLUMNS.length;
-  hints.forEach((text, i) => { const line = lines[i] = lines[i] || []; for (let x = line.length; x <= size; x++) line[x] = null; line[size + 1] = [text, 7]; });
-  return Xlsx.write({ name: 'Abos', columns: [...COLUMNS.map(([, width, style]) => [width, style]), [4, 0], [90, 7]], rows: lines, styles: EXCEL_STYLES, lists: [['C2:C1000', ['monatlich', 'jährlich']], ['F2:G1000', ['ja', 'nein']]] });
+  hints.forEach((text, i) => { const line = lines[i] = lines[i] || []; for (let x = line.length; x <= size; x++) line[x] = null; line[size + 1] = [text, i ? 7 : 10]; });
+  return Xlsx.write({ name: 'Abos', columns: [...COLUMNS.map(([, width, style]) => [width, style]), [4, 0], [90, 7]], rows: lines, styles: EXCEL_STYLES, lists: [['C2:C1000', ['monatlich', 'jährlich']], ['F2:G1000', ['ja', 'nein']]], link: [String.fromCharCode(66 + size) + '1', APP_URL] });
 };
 const HINTS = [
+  'Zur App: ' + APP_URL,
   'Ein Abo pro Zeile. Die Überschriften bitte nicht ändern.',
   'Abrechnung: monatlich oder jährlich.',
   'Nächste Abbuchung: ein Datum wie 15.03.2027.',
