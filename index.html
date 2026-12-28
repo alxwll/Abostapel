@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <title>Abostapel</title>
+  <meta name="description" content="Abos, Kosten und Erinnerungen im Blick">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-title" content="Abostapel">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/app-180.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main id="home" class="screen">
+    <header class="summary">
+      <div class="summary-top">
+        <h1><img src="icons/logo.svg" alt="" width="36" height="36">Abostapel</h1>
+        <div class="segmented compact">
+          <button type="button" id="show-month" aria-pressed="true">Monat</button>
+          <button type="button" id="show-year" aria-pressed="false">Jahr</button>
+        </div>
+      </div>
+      <div id="total" class="total"></div>
+      <div id="next" class="muted"></div>
+    </header>
+    <div class="scroll">
+      <div id="stack"></div>
+      <p id="empty" class="empty" hidden>Noch keine Abos. Füge dein erstes hinzu, dann siehst du hier, was es dich kostet.</p>
+      <div class="backup">
+        <button type="button" id="backup-save" class="text-button">Backup speichern</button>
+        <button type="button" id="backup-load" class="text-button">Backup laden</button>
+        <input type="file" id="backup-file" accept="application/json,.json" hidden>
+      </div>
+    </div>
+    <div class="footer">
+      <p id="home-message" class="message" role="status" hidden></p>
+      <button type="button" id="add" class="primary">Abo hinzufügen</button>
+    </div>
+  </main>
+
+  <form id="form" class="screen" novalidate hidden>
+    <header id="form-head" class="form-head">
+      <div class="form-bar">
+        <button type="button" id="back" class="icon-button" aria-label="Zurück zur Übersicht">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+        </button>
+        <button type="button" id="remove" class="head-button">Löschen</button>
+      </div>
+      <div class="name-row">
+        <label>Name
+          <input id="name" placeholder="z. B. Netflix" autocomplete="off" maxlength="60" enterkeyhint="next">
+        </label>
+        <span id="form-tile" class="tile large" aria-hidden="true"></span>
+      </div>
+      <label>Preis in Euro
+        <input id="price" placeholder="0,00" inputmode="decimal" autocomplete="off" maxlength="12">
+      </label>
+    </header>
+    <div class="scroll form-body">
+      <div id="look" class="look">
+        <div id="swatches" class="swatches" role="group" aria-label="Farbe"></div>
+        <button type="button" id="image-pick" class="text-button">Eigenes Logo wählen</button>
+        <input type="file" id="image-file" accept="image/*" hidden>
+      </div>
+      <button type="button" id="brand-toggle" class="text-button">Farbe und Logo selbst wählen</button>
+      <div>
+        <div class="segmented">
+          <button type="button" id="monthly" aria-pressed="true">Monatlich</button>
+          <button type="button" id="yearly" aria-pressed="false">Jährlich</button>
+        </div>
+        <div id="cost" class="muted cost"></div>
+      </div>
+      <div class="dates">
+        <label>Nächste Abbuchung <input type="date" id="due"></label>
+        <label>Erinnern am <input type="date" id="remind"></label>
+      </div>
+      <div class="calendar">
+        <a id="calendar" class="outline" target="_blank" rel="noopener">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"></path></svg>
+          In Google Kalender eintragen
+        </a>
+        <p id="calendar-hint" class="hint">Der Termin öffnet sich fertig ausgefüllt. Für eine Mail wählst du dort bei der Benachrichtigung „E&#8209;Mail“ und speicherst.</p>
+        <p id="calendar-missing" class="hint">Gib Name, Preis und Erinnerungsdatum ein, dann kannst du den Termin in Google Kalender eintragen.</p>
+        <p id="calendar-edit" class="hint">Schon eingetragen? Änderungen musst du im Kalender selbst nachziehen.</p>
+      </div>
+    </div>
+    <div class="footer">
+      <p id="form-error" class="message error" role="alert" hidden></p>
+      <button type="submit" class="primary">Abo speichern</button>
+    </div>
+  </form>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="dialog-buttons">
+      <button type="button" id="confirm-no" class="outline">Abbrechen</button>
+      <button type="button" id="confirm-yes" class="primary"></button>
+    </div>
+  </dialog>
+</body>
+</html>
