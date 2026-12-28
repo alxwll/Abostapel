@@ -27,6 +27,7 @@ const addMonths = (iso, count) => {
 };
 // n-te Abbuchung ab heute (0 = die nächste)
 const nextDue = (item, from = today(), skip = 0) => {
+  if (item.cancelled) return item.due; // gekündigt: das Datum ist das Ende, danach kommt nichts mehr
   const step = item.yearly ? 12 : 1;
   const [y, m] = item.due.split('-').map(Number), [fy, fm] = from.split('-').map(Number);
   let k = Math.max(0, Math.floor(((fy - y) * 12 + fm - m) / step));
@@ -51,6 +52,8 @@ const parseCents = (text) => {
 };
 const euro = (cents) => (cents / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 const perMonth = (item) => item.yearly ? item.cents / 12 : item.cents;
+const isOver = (item) => item.cancelled && item.due < today();
+const inSum = (item) => item.counted && !isOver(item);
 
 /* Farben und Marken */
 const isHex = (s) => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
@@ -122,6 +125,15 @@ const paintTile = (tile, x) => {
 };
 
 /* Speicher */
+const defaultLead = (yearly) => yearly ? 14 : 2;
+const dayBefore = (item, days) => {
+  const first = fromDay(toDay(nextDue(item)) - days);
+  if (first >= today()) return first;
+  return item.cancelled ? today() : fromDay(toDay(nextDue(item, today(), 1)) - days);
+};
+// Frühere Versionen speicherten Tage vor jeder Abbuchung und setzten 2 oder 14 von selbst.
+// Nur ein davon abweichender Wert war sicher gewollt und wird zur einmaligen Erinnerung.
+const oldRemind = (x) => Number.isInteger(x.lead) && x.lead >= 0 && x.lead <= 366 && x.lead !== defaultLead(x.yearly === true) ? dayBefore(x, x.lead) : '';
 const cleanItem = (x) => {
   if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name.trim() || !isDate(x.due)) return null;
   if (!Number.isInteger(x.cents) || x.cents <= 0) return null;
@@ -132,7 +144,10 @@ const cleanItem = (x) => {
     cents: x.cents,
     yearly: x.yearly === true,
     due: x.due,
-    lead: Number.isInteger(x.lead) && x.lead >= 0 && x.lead <= 366 ? x.lead : 2,
+    remind: typeof x.remind === 'string' ? (isDate(x.remind) ? x.remind : '') : oldRemind(x),
+    cancelled: x.cancelled === true,
+    counted: x.counted !== false,
+    entered: x.entered === true && isDate(x.remind), // an Google Kalender übergeben
     custom: isHex(x.custom) ? x.custom : COLORS[0][0],
     useBrand: x.useBrand !== false,
     brand: b && isHex(b.hex) ? { hex: b.hex, slug: String(b.slug || ''), path: typeof b.path === 'string' ? b.path : '' } : null,
@@ -159,60 +174,71 @@ let yearView = false;
 let draft = null;
 
 /* Übersicht */
+const german = (iso) => iso.split('-').reverse().join('.');
+const BELL = 'M12 2a1.5 1.5 0 0 0-1.5 1.5v.7A6.5 6.5 0 0 0 5.5 10.5V15l-2 2.5V19h17v-1.5l-2-2.500v-4.500a6.500 6.500 0 0 0-5-6.300v-.7A1.500 1.500 0 0 0 12 2zM9.500 20.500a2.500 2.500 0 0 0 5 0z';
+const CANCELLED = 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8.700 6.900 12 10.200l3.300-3.300 1.800 1.800L13.800 12l3.300 3.300-1.800 1.800L12 13.800l-3.300 3.300-1.800-1.800L10.200 12 6.900 8.700z';
+const mark = (label, shape) => {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  Object.entries({ class: 'mark', viewBox: '0 0 24 24', fill: 'currentColor', role: 'img', 'aria-label': label }).forEach(([k, v]) => svg.setAttribute(k, v));
+  p.setAttribute('d', shape);
+  p.setAttribute('fill-rule', 'evenodd');
+  svg.append(p);
+  return svg;
+};
+// Eine vergangene Erinnerung ist erledigt
+const openRemind = (x) => x.remind >= today() ? x.remind : '';
 const message = (text) => { $('home-message').textContent = text; $('home-message').hidden = !text; };
 const renderHome = () => {
   const factor = yearView ? 12 : 1;
-  const sum = items.reduce((t, x) => t + perMonth(x), 0);
+  const sum = items.filter(inSum).reduce((t, x) => t + perMonth(x), 0);
   $('show-month').setAttribute('aria-pressed', String(!yearView));
   $('show-year').setAttribute('aria-pressed', String(yearView));
   $('total').textContent = euro(sum * factor);
-  const next = items.map((x) => ({ name: x.name, due: nextDue(x) })).sort((a, b) => a.due < b.due ? -1 : 1)[0];
+  const next = items.filter((x) => !x.cancelled).map((x) => ({ name: x.name, due: nextDue(x) })).sort((a, b) => a.due < b.due ? -1 : 1)[0];
   $('next').textContent = next ? 'Als Nächstes: ' + next.name + ' ' + when(next.due) : 'Nichts steht an';
   $('empty').hidden = items.length > 0;
   $('backup-save').hidden = $('excel-save').hidden = items.length === 0;
-  $('stack').replaceChildren(...[...items].sort((a, b) => perMonth(b) - perMonth(a)).map((x) => {
+  const make = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; if (text) el.textContent = text; return el; };
+  const makeRow = (x) => {
     const color = colorOf(x);
-    const make = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; if (text) el.textContent = text; return el; };
     const row = make('button', 'row'), tile = make('span', 'tile'), text = make('span', 'row-text');
     row.type = 'button';
-    row.style.height = Math.round(60 + 170 * perMonth(x) / sum) + 'px';
+    row.style.height = Math.round(inSum(x) ? 60 + 170 * perMonth(x) / sum : 60) + 'px';
     row.style.background = color;
     row.style.color = inkOn(color);
     tile.setAttribute('aria-hidden', 'true');
     paintTile(tile, x);
-    text.append(make('span', 'row-name', x.name), make('span', 'row-due', (x.yearly ? 'Jährlich, ' : 'Monatlich, ') + when(nextDue(x))));
+    const due = make('span', 'row-due', isOver(x) ? 'Ausgelaufen am ' + german(x.due) : x.cancelled ? 'Läuft ' + when(x.due) + ' aus' : (x.yearly ? 'Jährlich, ' : 'Monatlich, ') + when(nextDue(x)));
+    if (x.cancelled) due.append(mark('Gekündigt', CANCELLED));
+    if (x.entered && openRemind(x)) due.append(mark('Erinnerung am ' + german(x.remind), BELL));
+    text.append(make('span', 'row-name', x.name), due);
     row.append(tile, text, make('span', 'row-amount', euro(perMonth(x) * factor)));
     row.addEventListener('click', () => openForm(x));
     return row;
-  }));
+  };
+  const sorted = [...items].sort((a, b) => perMonth(b) - perMonth(a)), rest = sorted.filter((x) => !inSum(x));
+  $('stack').replaceChildren(...sorted.filter(inSum).map(makeRow), ...(rest.length ? [make('h2', 'stack-head', 'Nicht in der Summe')] : []), ...rest.map(makeRow));
 };
 
 /* Formular */
-const defaultLead = (yearly) => yearly ? 14 : 2;
 const blankDraft = () => {
-  const due = addMonths(today(), 1);
-  return { id: '', name: '', price: '', yearly: false, due, remind: fromDay(toDay(due) - 2), remindTouched: false, custom: COLORS[items.length % COLORS.length][0], useBrand: true, brand: null, image: '' };
+  return { id: '', name: '', price: '', yearly: false, due: addMonths(today(), 1), remind: '', touched: false, entered: '', cancelled: false, counted: true, custom: COLORS[items.length % COLORS.length][0], useBrand: true, brand: null, image: '' };
 };
+// Das Datum ist nur ein Vorschlag, bis man es ändert oder in den Kalender einträgt.
+const suggest = (d) => { if (!d.touched && isDate(d.due)) d.remind = dayBefore(d, defaultLead(d.yearly)); };
 const draftFrom = (x) => {
   const due = nextDue(x);
-  return { ...x, price: (x.cents / 100).toFixed(2).replace('.', ','), due, shownDue: due, remind: fromDay(toDay(due) - x.lead), remindTouched: true };
+  return { ...x, price: (x.cents / 100).toFixed(2).replace('.', ','), due, shownDue: due, remind: openRemind(x), touched: !!openRemind(x), entered: x.entered ? openRemind(x) : '' };
 };
 const calendarLink = (d) => {
   const cents = parseCents(d.price);
-  if (!d.name.trim() || !cents || !isDate(d.remind)) return '';
-  // Liegt die Erinnerung schon zurück, beginnt die Serie mit der nächsten.
-  let start = d.remind;
-  for (let k = 1; start < today(); k++) start = addMonths(d.remind, k * (d.yearly ? 12 : 1));
-  const day = Number(d.remind.slice(8));
-  // Den 29. bis 31. gibt es nicht in jedem Monat: dann gilt der letzte passende Tag.
-  const late = !d.yearly && day > 28 ? ';BYMONTHDAY=' + [28, 29, 30, 31].filter((n) => n <= day).join(',') + ';BYSETPOS=-1' : '';
+  if (!d.name.trim() || !cents || !isDate(d.remind) || d.remind < today()) return '';
   const compact = (iso) => iso.replace(/-/g, '');
   const query = {
     action: 'TEMPLATE',
     text: 'Abo ' + d.name.trim() + ': ' + euro(cents) + (d.yearly ? ' pro Jahr' : ' pro Monat'),
-    dates: compact(start) + '/' + compact(fromDay(toDay(start) + 1)),
-    details: 'Dieses Abo wird bald abgebucht. Brauchst du es noch?',
-    recur: 'RRULE:FREQ=' + (d.yearly ? 'YEARLY' : 'MONTHLY') + late
+    dates: compact(d.remind) + '/' + compact(fromDay(toDay(d.remind) + 1)),
+    details: d.cancelled ? 'Gekündigt, läuft aus am ' + german(d.due) + '.' : (isDate(d.due) ? 'Nächste Abbuchung: ' + german(nextDue(d, d.remind)) + '. ' : '') + 'Brauchst du das Abo noch?'
   };
   return 'https://calendar.google.com/calendar/render?' + Object.entries(query).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
 };
@@ -244,14 +270,21 @@ const renderForm = () => {
     b.addEventListener('click', () => { draft.custom = hex; renderForm(); $('swatches').querySelector('[aria-pressed="true"]').focus(); });
     return b;
   }));
+  $('cancelled').checked = !!d.cancelled;
+  $('cancelled-hint').hidden = !d.cancelled || d.counted === false;
+  $('counted').checked = d.counted !== false;
+  $('due-label').textContent = d.cancelled ? 'Läuft aus am' : 'Nächste Abbuchung';
   $('monthly').setAttribute('aria-pressed', String(!d.yearly));
   $('yearly').setAttribute('aria-pressed', String(d.yearly));
   $('cost').textContent = !cents ? '' : d.yearly ? euro(cents / 12) + ' pro Monat gerechnet' : euro(cents * 12) + ' pro Jahr gerechnet';
   $('calendar').hidden = !link;
   if (link) $('calendar').href = link; else $('calendar').removeAttribute('href');
-  $('calendar-hint').hidden = !link;
+  $('calendar-hint').hidden = !link || !!d.entered;
   $('calendar-missing').hidden = !!link;
-  $('calendar-edit').hidden = !d.id || !link;
+  $('calendar-edit').hidden = $('remind-remove').hidden = !d.entered;
+  $('calendar-edit').textContent = !d.entered ? '' : d.entered === d.remind
+    ? 'Erinnerung am ' + german(d.entered) + ' an Google Kalender übergeben. Änderst oder entfernst du sie hier, pass auch den Termin im Kalender an.'
+    : 'Im Kalender steht noch der ' + german(d.entered) + '. Trage das neue Datum ein und lösche dort den alten Termin.';
 };
 const matchBrand = async () => {
   const d = draft;
@@ -267,6 +300,7 @@ const matchBrand = async () => {
   }
 };
 const showForm = (d) => {
+  suggest(d);
   draft = d;
   message('');
   formError('');
@@ -297,15 +331,12 @@ const saveForm = () => {
   const fail = (text, field) => { formError(text); $(field).focus(); };
   if (!d.name.trim()) return fail('Gib einen Namen ein.', 'name');
   if (!cents) return fail('Gib einen Preis ein, z. B. 9,99.', 'price');
-  if (!isDate(d.due)) return fail('Wähle die nächste Abbuchung.', 'due');
-  if (!isDate(d.remind)) return fail('Wähle ein Datum für die Erinnerung.', 'remind');
-  const lead = toDay(d.due) - toDay(d.remind);
-  if (lead < 0) return fail('Die Erinnerung muss vor der Abbuchung liegen.', 'remind');
-  if (lead > 366) return fail('Die Erinnerung darf höchstens ein Jahr vor der Abbuchung liegen.', 'remind');
+  if (!isDate(d.due)) return fail(d.cancelled ? 'Wähle, wann das Abo ausläuft.' : 'Wähle die nächste Abbuchung.', 'due');
+  if (d.touched && d.remind && d.remind < today()) return fail('Dieses Erinnerungsdatum ist schon vorbei. Wähle ein späteres oder leere das Feld.', 'remind');
   const old = items.find((x) => x.id === d.id);
   // Nur bei geändertem Datum neu speichern, sonst würde aus dem 31. mit der Zeit der 28.
-  const due = old && d.due === d.shownDue ? old.due : d.due;
-  const item = cleanItem({ ...d, id: d.id || newId(), cents, due, lead });
+  const due = old && !d.cancelled && !old.cancelled && d.due === d.shownDue ? old.due : d.due;
+  const item = cleanItem({ ...d, id: d.id || newId(), cents, due, remind: d.touched ? d.remind : '', entered: !!d.entered && d.entered === d.remind });
   if (!commit(old ? items.map((x) => x.id === item.id ? item : x) : [...items, item])) return formError('Der Speicher ist voll. Entferne ein eigenes Logo und versuche es noch einmal.');
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   leaveForm();
@@ -347,7 +378,7 @@ const count = (n) => n === 1 ? '1 Abo' : n + ' Abos';
 
 /* Excel */
 const SAMPLE = 'Muster: Netflix';
-const COLUMNS = [['Name', 32, 9], ['Preis in Euro', 16, 2], ['Abrechnung', 16, 0], ['Nächste Abbuchung', 22, 3], ['Erinnerung (Tage vorher)', 27, 8], ['', 4, 0]];
+const COLUMNS = [['Name', 32, 9], ['Preis in Euro', 16, 2], ['Abrechnung', 16, 0], ['Nächste Abbuchung', 22, 3], ['Erinnern am', 18, 3], ['Gekündigt', 13, 0], ['Mitrechnen', 13, 0]];
 const EXCEL_STYLES = '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts>'
   + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><i/><sz val="11"/><color rgb="FF8A4B00"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF4D5A75"/><name val="Calibri"/></font></fonts>'
   + '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14213D"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE8B8"/></patternFill></fill></fills>'
@@ -358,20 +389,23 @@ const EXCEL_STYLES = '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##
 // Excel zählt Tage ab dem 30.12.1899
 const EXCEL_ZERO = toDay('1899-12-30');
 const makeExcel = (rows, hints) => {
-  const lines = [COLUMNS.slice(0, 5).map(([title]) => [title, 1]), ...rows];
-  hints.forEach((text, i) => { const line = lines[i] = lines[i] || []; for (let x = line.length; x < 6; x++) line[x] = null; line[6] = [text, 7]; });
-  return Xlsx.write({ name: 'Abos', columns: [...COLUMNS.map(([, width, style]) => [width, style]), [90, 7]], rows: lines, styles: EXCEL_STYLES, lists: [['C2:C1000', ['monatlich', 'jährlich']]] });
+  const lines = [COLUMNS.map(([title]) => [title, 1]), ...rows], size = COLUMNS.length;
+  hints.forEach((text, i) => { const line = lines[i] = lines[i] || []; for (let x = line.length; x <= size; x++) line[x] = null; line[size + 1] = [text, 7]; });
+  return Xlsx.write({ name: 'Abos', columns: [...COLUMNS.map(([, width, style]) => [width, style]), [4, 0], [90, 7]], rows: lines, styles: EXCEL_STYLES, lists: [['C2:C1000', ['monatlich', 'jährlich']], ['F2:G1000', ['ja', 'nein']]] });
 };
 const HINTS = [
   'Ein Abo pro Zeile. Die Überschriften bitte nicht ändern.',
   'Abrechnung: monatlich oder jährlich.',
   'Nächste Abbuchung: ein Datum wie 15.03.2027.',
-  'Erinnerung: Tage vor der Abbuchung. Leer heißt 2 Tage bei monatlich, 14 bei jährlich.',
+  'Erinnern am: freiwillig, ein Datum ab heute. Leer heißt keine Erinnerung.',
+  'Damit die Erinnerung kommt, öffne das Abo in der App und trage den Termin in Google Kalender ein.',
+  'Gekündigt: ja oder nein. Bei ja steht unter „Nächste Abbuchung“, wann das Abo ausläuft.',
+  'Mitrechnen: nein nimmt den Eintrag aus der Gesamtsumme, z. B. für Strom. Leer heißt ja.',
   'Logo und Farbe findet die App über den Namen.'
 ];
-const excelRow = (name, cents, yearly, due, lead, s) => [[name, s[0]], [cents / 100, s[1]], [yearly ? 'jährlich' : 'monatlich', s[2]], [toDay(due) - EXCEL_ZERO, s[3]], [lead, s[4]]];
-const saveExcel = () => offerFile(makeExcel(items.map((x) => excelRow(x.name, x.cents, x.yearly, nextDue(x), x.lead, [9, 2, 0, 3, 8])), HINTS), 'abostapel-' + today() + '.xlsx', 'Excel-Datei');
-const saveTemplate = () => offerFile(makeExcel([excelRow(SAMPLE, 1499, false, addMonths(today(), 1), 2, [4, 5, 4, 6, 4])], [...HINTS, 'Die farbige Musterzeile kannst du stehen lassen, die App überspringt sie. Deine Abos beginnen in Zeile 3.']), 'abostapel-vorlage.xlsx', 'Vorlage');
+const excelRow = (name, cents, yearly, due, remind, cancelled, counted, s) => [[name, s[0]], [cents / 100, s[1]], [yearly ? 'jährlich' : 'monatlich', s[2]], [toDay(due) - EXCEL_ZERO, s[3]], remind ? [toDay(remind) - EXCEL_ZERO, s[4]] : null, [cancelled ? 'ja' : 'nein', s[2]], [counted ? 'ja' : 'nein', s[2]]];
+const saveExcel = () => offerFile(makeExcel(items.map((x) => excelRow(x.name, x.cents, x.yearly, nextDue(x), openRemind(x), x.cancelled, x.counted, [9, 2, 0, 3, 3])), HINTS), 'abostapel-' + today() + '.xlsx', 'Excel-Datei');
+const saveTemplate = () => offerFile(makeExcel([excelRow(SAMPLE, 1499, false, addMonths(today(), 1), fromDay(toDay(addMonths(today(), 1)) - 2), false, true, [4, 5, 4, 6, 6])], [...HINTS, 'Die farbige Musterzeile kannst du stehen lassen, die App überspringt sie. Deine Abos beginnen in Zeile 3.']), 'abostapel-vorlage.xlsx', 'Vorlage');
 
 const excelDate = (v, date1904) => {
   if (typeof v === 'number') return v >= 1 && v < 2900000 ? fromDay(Math.floor(v) + EXCEL_ZERO + (date1904 ? 1462 : 0)) : '';
@@ -379,8 +413,10 @@ const excelDate = (v, date1904) => {
   const iso = m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : text.slice(0, 10);
   return isDate(iso) ? iso : '';
 };
+// true, false oder null, wenn etwas anderes als ja/nein dasteht
+const yesNo = (v, empty) => { const t = norm(String(v)); return t === '' ? empty : /^(ja?|x|1|wahr|true)$/.test(t) ? true : /^(n|nein|0|falsch|false)$/.test(t) ? false : null; };
 const parseExcel = ({ sheets, date1904 }) => {
-  const wanted = { name: /^name/, price: /^preis/, cycle: /^abrechnung/, due: /^nachste abbuchung/, lead: /^erinnerung/ };
+  const wanted = { name: /^name/, price: /^preis/, cycle: /^abrechnung/, due: /^nachste abbuchung/, remind: /^erinnern am/, lead: /^erinnerung/, cancelled: /^gekundigt/, counted: /^mitrechnen/ };
   for (const rows of sheets) {
     for (const head of rows.slice(0, 20)) {
       const titles = Array.from(head.cells, (c) => norm(String(c ?? ''))), at = {};
@@ -389,14 +425,24 @@ const parseExcel = ({ sheets, date1904 }) => {
       const found = [], problems = [], broken = new Set();
       for (const { number, cells } of rows.slice(rows.indexOf(head) + 1)) {
         const get = (key) => { const v = cells[at[key]]; return typeof v === 'string' ? v.trim() : v ?? ''; };
-        const name = String(get('name')).slice(0, 60), price = get('price'), cycle = norm(String(get('cycle'))), lead = get('lead');
-        if (norm(name) === norm(SAMPLE) || (!name && price === '' && !cycle && get('due') === '' && lead === '')) continue;
+        const name = String(get('name')).slice(0, 60), price = get('price'), cycle = norm(String(get('cycle'))), lead = get('lead'), wish = get('remind');
+        if (norm(name) === norm(SAMPLE) || (!name && price === '' && !cycle && get('due') === '' && lead === '' && wish === '')) continue;
         const cents = typeof price === 'number' ? Math.round(price * 100) : parseCents(price);
         const yearly = /^(jahr|jaehr)/.test(cycle), due = excelDate(get('due'), date1904);
-        const days = lead === '' ? defaultLead(yearly) : Number(lead);
+        // Die erste Vorlage hatte statt „Erinnern am“ die Spalte „Erinnerung (Tage vorher)“
+        const days = Number(lead), remind = excelDate(wish, date1904), cancelled = yesNo(get('cancelled'), false), counted = yesNo(get('counted'), true);
         const wrong = !name ? 'Name fehlt' : !(cents > 0) ? 'Preis fehlt oder ist ungültig' : !yearly && !/^monat/.test(cycle) ? 'Abrechnung muss monatlich oder jährlich sein'
-          : !due ? 'Datum fehlt oder ist ungültig' : !(Number.isInteger(days) && days >= 0 && days <= 366) ? 'Erinnerung muss eine Zahl von 0 bis 366 sein' : '';
-        if (wrong) { problems.push('Zeile ' + number + ': ' + wrong); broken.add(norm(name)); } else found.push({ name, cents, yearly, due, lead: days });
+          : !due ? 'Datum fehlt oder ist ungültig' : wish !== '' && !remind ? 'Datum bei „Erinnern am“ ist ungültig'
+          : cancelled === null ? 'Gekündigt muss ja oder nein sein' : counted === null ? 'Mitrechnen muss ja oder nein sein'
+          : !(Number.isInteger(days) && days >= 0 && days <= 366) ? 'Erinnerung muss eine Zahl von 0 bis 366 sein' : '';
+        if (wrong) { problems.push('Zeile ' + number + ': ' + wrong); broken.add(norm(name)); } else {
+          const row = { name, cents, yearly, due };
+          // Fehlt eine Spalte ganz, bleibt der vorhandene Wert unangetastet
+          if (at.cancelled >= 0) row.cancelled = cancelled;
+          if (at.counted >= 0) row.counted = counted;
+          if (at.remind >= 0) row.remind = openRemind({ remind }); else if (at.lead >= 0) row.remind = lead === '' ? '' : dayBefore(row, days);
+          found.push(row);
+        }
       }
       return { found, problems, broken };
     }
@@ -415,8 +461,9 @@ const mergeExcel = ({ found, broken }, replace) => {
     }
     pool.splice(pool.indexOf(old), 1);
     // Gehört das Datum zur bisherigen Serie, bleibt ihr Anfang, sonst würde aus dem 31. mit der Zeit der 28.
-    const kept = old.yearly === row.yearly && row.due <= nextDue(old) && nextDue(old, row.due) === row.due;
-    updated.set(old.id, cleanItem({ ...old, ...row, due: kept ? old.due : row.due }));
+    const kept = !old.cancelled && !row.cancelled && old.yearly === row.yearly && row.due <= nextDue(old) && nextDue(old, row.due) === row.due;
+    const entered = old.entered && (row.remind === undefined || row.remind === old.remind);
+    updated.set(old.id, cleanItem({ ...old, ...row, entered, due: kept ? old.due : row.due }));
   }
   // Abos mit fehlerhafter Zeile stehen in der Datei und werden deshalb nie entfernt
   const missing = new Set(pool.filter((x) => !broken.has(norm(x.name))).map((x) => x.id));
@@ -438,7 +485,9 @@ const loadExcel = async (file) => {
     if (!commit(r.next)) return message('Der Speicher ist voll. Die Excel-Datei wurde nicht geladen.');
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     renderHome();
-    message([r.added && count(r.added) + ' hinzugefügt', r.updated && count(r.updated) + ' aktualisiert', replace && r.missing && count(r.missing) + ' entfernt'].filter(Boolean).join(', ') + '.');
+    const open = items.filter((x) => openRemind(x) && !x.entered && found.some((f) => norm(f.name) === norm(x.name))).map((x) => x.name);
+    message([r.added && count(r.added) + ' hinzugefügt', r.updated && count(r.updated) + ' aktualisiert', replace && r.missing && count(r.missing) + ' entfernt'].filter(Boolean).join(', ') + '.'
+      + (open.length ? ' Erinnerung noch in den Kalender eintragen: ' + open.slice(0, 5).join(', ') + (open.length > 5 ? ' und ' + (open.length - 5) + ' weitere' : '') + '.' : ''));
   };
   if (!items.length) {
     if (skipped) ask(count(found.length) + ' laden?', skipped, 'Laden', apply(false)); else apply(false)();
@@ -499,15 +548,29 @@ $('backup-file').addEventListener('change', (e) => { const f = e.target.files[0]
 const edit = (id, apply) => $(id).addEventListener('input', (e) => { apply(e.target.value); formError(''); renderForm(); });
 edit('name', (v) => { draft.name = v; matchBrand(); });
 edit('price', (v) => { draft.price = v; });
-edit('due', (v) => {
-  const lead = isDate(draft.due) && isDate(draft.remind) ? toDay(draft.due) - toDay(draft.remind) : defaultLead(draft.yearly);
-  draft.due = v;
-  if (isDate(v)) draft.remind = fromDay(toDay(v) - Math.max(0, lead));
+$('cancelled').addEventListener('change', (e) => {
+  draft.cancelled = e.target.checked;
+  // Läuft es doch weiter, zählt wieder die nächste Abbuchung ab heute.
+  if (!draft.cancelled && isDate(draft.due)) draft.due = nextDue(draft);
+  suggest(draft);
+  formError('');
+  renderForm();
 });
-edit('remind', (v) => { draft.remind = v; draft.remindTouched = true; });
+$('counted').addEventListener('change', (e) => { draft.counted = e.target.checked; renderForm(); });
+edit('due', (v) => { draft.due = v; suggest(draft); });
+edit('remind', (v) => { draft.remind = v; draft.touched = true; });
+// Bei gespeicherten Abos gilt die Erinnerung sofort, auch wenn man danach nicht mehr speichert.
+const storeRemind = () => { const d = draft; if (d.id) commit(items.map((x) => x.id === d.id ? { ...x, remind: d.touched ? d.remind : '', entered: !!d.entered } : x)); };
+$('remind-remove').addEventListener('click', () => {
+  Object.assign(draft, { entered: '', touched: false });
+  suggest(draft);
+  storeRemind();
+  formError('');
+  renderForm();
+});
 const setYearly = (yearly) => {
   draft.yearly = yearly;
-  if (!draft.remindTouched && isDate(draft.due)) draft.remind = fromDay(toDay(draft.due) - defaultLead(yearly));
+  suggest(draft);
   renderForm();
 };
 $('monthly').addEventListener('click', () => setYearly(false));
@@ -516,7 +579,7 @@ $('brand-toggle').addEventListener('click', () => { draft.useBrand = !draft.useB
 $('image-pick').addEventListener('click', () => { if (draft.image) { draft.image = ''; renderForm(); } else $('image-file').click(); });
 $('image-file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) pickImage(f); e.target.value = ''; });
 // Falls das Handy die App beim Wechsel in den Kalender beendet, ist die Eingabe danach noch da.
-$('calendar').addEventListener('click', () => { try { localStorage.setItem(DRAFT, JSON.stringify(draft)); } catch { /* Entwurf ist nur ein Komfort */ } });
+$('calendar').addEventListener('click', () => { Object.assign(draft, { entered: draft.remind, touched: true }); storeRemind(); renderForm(); try { localStorage.setItem(DRAFT, JSON.stringify(draft)); } catch { /* Entwurf ist nur ein Komfort */ } });
 $('back').addEventListener('click', leaveForm);
 $('remove').addEventListener('click', () => {
   const d = draft;
@@ -533,6 +596,7 @@ const restoreDraft = () => {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT));
     if (!d || typeof d.name !== 'string' || typeof d.price !== 'string' || !isHex(d.custom)) return false;
+    if (typeof d.entered !== 'string') Object.assign(d, { entered: '', touched: false });
     if (d.id && !items.some((x) => x.id === d.id)) return false;
     history.replaceState(null, '');
     history.pushState({ form: true }, '');

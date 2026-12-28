@@ -76,8 +76,13 @@
         </div>
         <div id="cost" class="muted cost"></div>
       </div>
+      <div class="checks">
+        <label><input type="checkbox" id="cancelled"> Schon gekündigt</label>
+        <p id="cancelled-hint" class="hint">Zählt bis zum Ablauf noch mit und fällt dann von selbst aus der Summe.</p>
+        <label><input type="checkbox" id="counted"> In der Gesamtsumme mitrechnen</label>
+      </div>
       <div class="dates">
-        <label>Nächste Abbuchung <input type="date" id="due"></label>
+        <label><span id="due-label"></span> <input type="date" id="due"></label>
         <label>Erinnern am <input type="date" id="remind"></label>
       </div>
       <div class="calendar">
@@ -85,9 +90,10 @@
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"></path></svg>
           In Google Kalender eintragen
         </a>
-        <p id="calendar-hint" class="hint">Der Termin öffnet sich fertig ausgefüllt. Für eine Mail wählst du dort bei der Benachrichtigung „E&#8209;Mail“ und speicherst.</p>
-        <p id="calendar-missing" class="hint">Gib Name, Preis und Erinnerungsdatum ein, dann kannst du den Termin in Google Kalender eintragen.</p>
-        <p id="calendar-edit" class="hint">Schon eingetragen? Änderungen musst du im Kalender selbst nachziehen.</p>
+        <p id="calendar-hint" class="hint">Ohne diesen Schritt gibt es keine Erinnerung. Der Termin ist einmalig und fertig ausgefüllt, du speicherst ihn nur noch. Für eine Mail wählst du bei der Benachrichtigung „E&#8209;Mail“.</p>
+        <p id="calendar-missing" class="hint">Gib Name, Preis und ein Erinnerungsdatum ab heute ein, dann kannst du den Termin in Google Kalender eintragen.</p>
+        <p id="calendar-edit" class="hint"></p>
+        <button type="button" id="remind-remove" class="text-button">Erinnerung entfernen</button>
       </div>
     </div>
     <div class="footer">
