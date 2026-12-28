@@ -177,4 +177,5 @@ dialog h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.25; overflow-wrap: 
 .dialog-buttons.three #confirm-other { order: 2; }
 #confirm-text { white-space: pre-line; overflow-wrap: anywhere; }
 .data-buttons { display: grid; gap: 8px; margin: 12px 0 24px; }
+.version { margin: -12px 0 12px; }
 .data-buttons button, #data-close { min-height: 48px; font-size: 16px; }

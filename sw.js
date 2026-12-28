@@ -1,7 +1,7 @@
 'use strict';
 
 // Offline-Start: App-Dateien liegen im Cache und werden im Hintergrund aktualisiert.
-const SHELL = 'abos-app-v4';
+const SHELL = 'abos-app-v5';
 const ASSETS = 'abos-logos-v1';
 const FILES = ['./', 'style.css', 'excel.js', 'app.js', 'data/marken.json', 'manifest.webmanifest', 'icons/app-180.png', 'icons/app-192.png', 'icons/app-512.png', 'icons/app-512-maskable.png', 'icons/logo.svg'];
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap';
@@ -29,6 +29,11 @@ self.addEventListener('activate', (event) => {
     const names = await caches.keys();
     await Promise.all(names.filter((n) => n.startsWith('abos-') && n !== SHELL && n !== ASSETS).map((n) => caches.delete(n)));
     await self.clients.claim();
+    // Bis Version 4 blieb nach einem Update die alte Seite stehen. Neuere Seiten laden sich selbst neu (app.js).
+    if (names.some((n) => /^abos-app-v[1-4]$/.test(n))) {
+      const pages = await self.clients.matchAll({ type: 'window' });
+      await Promise.all(pages.map((c) => c.navigate(c.url).catch(() => {})));
+    }
   })());
 });
 

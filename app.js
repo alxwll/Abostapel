@@ -172,6 +172,9 @@ const commit = (next) => {
 let items = readStore();
 let yearView = false;
 let draft = null;
+let outdated = false;
+const reloadIfIdle = () => { if (outdated && !draft && !document.querySelector('dialog[open]')) location.reload(); };
+document.querySelectorAll('dialog').forEach((d) => d.addEventListener('close', () => setTimeout(reloadIfIdle, 3000)));
 
 /* Übersicht */
 const german = (iso) => iso.split('-').reverse().join('.');
@@ -322,6 +325,7 @@ const showHome = () => {
   $('home').hidden = false;
   document.querySelector('meta[name="theme-color"]').content = '#ffffff';
   renderHome();
+  reloadIfIdle();
 };
 const leaveForm = () => { if (history.state && history.state.form) history.back(); else showHome(); };
 window.addEventListener('popstate', () => { if (draft) showHome(); });
@@ -485,8 +489,10 @@ const loadExcel = async (file) => {
     if (!commit(r.next)) return message('Der Speicher ist voll. Die Excel-Datei wurde nicht geladen.');
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     renderHome();
+    const gone = found.filter((x) => x.cancelled).length, out = found.filter((x) => x.counted === false).length;
     const open = items.filter((x) => openRemind(x) && !x.entered && found.some((f) => norm(f.name) === norm(x.name))).map((x) => x.name);
     message([r.added && count(r.added) + ' hinzugefügt', r.updated && count(r.updated) + ' aktualisiert', replace && r.missing && count(r.missing) + ' entfernt'].filter(Boolean).join(', ') + '.'
+      + (gone || out ? ' Laut Datei ' + [gone && gone + ' gekündigt', out && out + ' nicht in der Summe'].filter(Boolean).join(', ') + '.' : '')
       + (open.length ? ' Erinnerung noch in den Kalender eintragen: ' + open.slice(0, 5).join(', ') + (open.length > 5 ? ' und ' + (open.length - 5) + ' weitere' : '') + '.' : ''));
   };
   if (!items.length) {
@@ -610,4 +616,15 @@ if (!restoreDraft()) { history.replaceState(null, ''); showHome(); }
 Promise.all(items.filter((x) => x.brand && x.brand.slug && !x.brand.path).map(async (x) => { x.brand.path = await loadPath(x.brand.slug); return x.brand.path; }))
   .then((loaded) => { if (loaded.some(Boolean)) { commit(items); if (!draft) renderHome(); } });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Eine neue Version wird sofort übernommen, aber nie mitten in einer Eingabe.
+if ('serviceWorker' in navigator) {
+  let known = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!known) { known = true; return; }
+    outdated = true;
+    reloadIfIdle();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
