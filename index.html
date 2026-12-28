@@ -13,6 +13,7 @@
   <link rel="apple-touch-icon" href="icons/app-180.png">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script src="excel.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -30,10 +31,10 @@
     </header>
     <div class="scroll">
       <div id="stack"></div>
-      <p id="empty" class="empty" hidden>Noch keine Abos. Füge dein erstes hinzu, dann siehst du hier, was es dich kostet.</p>
+      <p id="empty" class="empty" hidden>Noch keine Abos. Füge dein erstes hinzu, dann siehst du hier, was es dich kostet. Viele auf einmal? Unter „Excel und Backup“ gibt es eine Vorlage für den Rechner.</p>
       <div class="backup">
-        <button type="button" id="backup-save" class="text-button">Backup speichern</button>
-        <button type="button" id="backup-load" class="text-button">Backup laden</button>
+        <button type="button" id="data-open" class="text-button">Excel und Backup</button>
+        <input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
         <input type="file" id="backup-file" accept="application/json,.json" hidden>
       </div>
     </div>
@@ -95,11 +96,29 @@
     </div>
   </form>
 
+  <dialog id="data" aria-labelledby="data-title">
+    <h2 id="data-title">Excel</h2>
+    <p class="hint">Fülle die Vorlage am Rechner aus, schick dir die Datei aufs Handy und lade sie dort hoch. Deine Abos liegen nur auf dem Gerät, auf dem du sie eingibst oder hochlädst.</p>
+    <div class="data-buttons">
+      <button type="button" id="excel-load" class="outline">Excel-Datei hochladen</button>
+      <button type="button" id="excel-save" class="outline">Meine Abos als Excel speichern</button>
+      <button type="button" id="excel-template" class="outline">Leere Vorlage herunterladen</button>
+    </div>
+    <h2>Backup</h2>
+    <p class="hint">Sichert alles, auch Farben und eigene Logos.</p>
+    <div class="data-buttons">
+      <button type="button" id="backup-save" class="outline">Backup speichern</button>
+      <button type="button" id="backup-load" class="outline">Backup laden</button>
+    </div>
+    <button type="button" id="data-close" class="primary">Schließen</button>
+  </dialog>
+
   <dialog id="confirm" aria-labelledby="confirm-title">
     <h2 id="confirm-title"></h2>
     <p id="confirm-text"></p>
     <div class="dialog-buttons">
       <button type="button" id="confirm-no" class="outline">Abbrechen</button>
+      <button type="button" id="confirm-other" class="outline" hidden></button>
       <button type="button" id="confirm-yes" class="primary"></button>
     </div>
   </dialog>

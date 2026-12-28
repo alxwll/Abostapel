@@ -169,7 +169,7 @@ const renderHome = () => {
   const next = items.map((x) => ({ name: x.name, due: nextDue(x) })).sort((a, b) => a.due < b.due ? -1 : 1)[0];
   $('next').textContent = next ? 'Als Nächstes: ' + next.name + ' ' + when(next.due) : 'Nichts steht an';
   $('empty').hidden = items.length > 0;
-  $('backup-save').hidden = items.length === 0;
+  $('backup-save').hidden = $('excel-save').hidden = items.length === 0;
   $('stack').replaceChildren(...[...items].sort((a, b) => perMonth(b) - perMonth(a)).map((x) => {
     const color = colorOf(x);
     const make = (tag, cls, text) => { const el = document.createElement(tag); el.className = cls; if (text) el.textContent = text; return el; };
@@ -312,22 +312,26 @@ const saveForm = () => {
 };
 
 /* Rückfrage */
-let onYes = null;
-const ask = (title, text, yes, action) => {
+let onYes = null, onOther = null;
+const ask = (title, text, yes, action, other = '', otherAction = null) => {
   $('confirm-title').textContent = title;
   $('confirm-text').textContent = text;
   $('confirm-yes').textContent = yes;
+  $('confirm-other').textContent = other;
+  $('confirm-other').hidden = !other;
+  $('confirm').querySelector('.dialog-buttons').classList.toggle('three', !!other);
   onYes = action;
+  onOther = otherAction;
   $('confirm').showModal();
 };
 $('confirm-no').addEventListener('click', () => $('confirm').close());
 $('confirm-yes').addEventListener('click', () => { const action = onYes; $('confirm').close(); if (action) action(); });
-$('confirm').addEventListener('close', () => { onYes = null; });
+$('confirm-other').addEventListener('click', () => { const action = onOther; $('confirm').close(); if (action) action(); });
+$('confirm').addEventListener('close', () => { onYes = onOther = null; });
 
-/* Backup */
-const saveBackup = async () => {
-  const name = 'abostapel-' + today() + '.json';
-  const file = new File([JSON.stringify({ app: 'abostapel', version: 1, items }, null, 2)], name, { type: 'application/json' });
+/* Dateien: am Handy über „Teilen“, sonst als Download */
+const offerFile = async (blob, name, done) => {
+  const file = new File([blob], name, { type: blob.type });
   const touch = matchMedia('(pointer: coarse)').matches;
   if (touch && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
@@ -337,8 +341,117 @@ const saveBackup = async () => {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  message('Backup als ' + name + ' gespeichert.');
+  message(done + ' als ' + name + ' gespeichert.');
 };
+const count = (n) => n === 1 ? '1 Abo' : n + ' Abos';
+
+/* Excel */
+const SAMPLE = 'Muster: Netflix';
+const COLUMNS = [['Name', 32, 9], ['Preis in Euro', 16, 2], ['Abrechnung', 16, 0], ['Nächste Abbuchung', 22, 3], ['Erinnerung (Tage vorher)', 27, 8], ['', 4, 0]];
+const EXCEL_STYLES = '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts>'
+  + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><i/><sz val="11"/><color rgb="FF8A4B00"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF4D5A75"/><name val="Calibri"/></font></fonts>'
+  + '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14213D"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE8B8"/></patternFill></fill></fills>'
+  + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10">'
+  // Stil: 0 normal, 1 Kopf, 2 Preis, 3 Datum, 4–6 Muster (Text, Preis, Datum), 7 Hinweis, 8 ganze Zahl, 9 Text
+  + [[0, 0, 0], [0, 1, 2], [164, 0, 0], [14, 0, 0], [0, 2, 3], [164, 2, 3], [14, 2, 3], [0, 3, 0], [1, 0, 0], [49, 0, 0]].map(([fmt, font, fill]) => `<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>`).join('')
+  + '</cellXfs><cellStyles count="1"><cellStyle name="Standard" xfId="0" builtinId="0"/></cellStyles>';
+// Excel zählt Tage ab dem 30.12.1899
+const EXCEL_ZERO = toDay('1899-12-30');
+const makeExcel = (rows, hints) => {
+  const lines = [COLUMNS.slice(0, 5).map(([title]) => [title, 1]), ...rows];
+  hints.forEach((text, i) => { const line = lines[i] = lines[i] || []; for (let x = line.length; x < 6; x++) line[x] = null; line[6] = [text, 7]; });
+  return Xlsx.write({ name: 'Abos', columns: [...COLUMNS.map(([, width, style]) => [width, style]), [90, 7]], rows: lines, styles: EXCEL_STYLES, lists: [['C2:C1000', ['monatlich', 'jährlich']]] });
+};
+const HINTS = [
+  'Ein Abo pro Zeile. Die Überschriften bitte nicht ändern.',
+  'Abrechnung: monatlich oder jährlich.',
+  'Nächste Abbuchung: ein Datum wie 15.03.2027.',
+  'Erinnerung: Tage vor der Abbuchung. Leer heißt 2 Tage bei monatlich, 14 bei jährlich.',
+  'Logo und Farbe findet die App über den Namen.'
+];
+const excelRow = (name, cents, yearly, due, lead, s) => [[name, s[0]], [cents / 100, s[1]], [yearly ? 'jährlich' : 'monatlich', s[2]], [toDay(due) - EXCEL_ZERO, s[3]], [lead, s[4]]];
+const saveExcel = () => offerFile(makeExcel(items.map((x) => excelRow(x.name, x.cents, x.yearly, nextDue(x), x.lead, [9, 2, 0, 3, 8])), HINTS), 'abostapel-' + today() + '.xlsx', 'Excel-Datei');
+const saveTemplate = () => offerFile(makeExcel([excelRow(SAMPLE, 1499, false, addMonths(today(), 1), 2, [4, 5, 4, 6, 4])], [...HINTS, 'Die farbige Musterzeile kannst du stehen lassen, die App überspringt sie. Deine Abos beginnen in Zeile 3.']), 'abostapel-vorlage.xlsx', 'Vorlage');
+
+const excelDate = (v, date1904) => {
+  if (typeof v === 'number') return v >= 1 && v < 2900000 ? fromDay(Math.floor(v) + EXCEL_ZERO + (date1904 ? 1462 : 0)) : '';
+  const text = String(v).trim(), m = /^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})$/.exec(text);
+  const iso = m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : text.slice(0, 10);
+  return isDate(iso) ? iso : '';
+};
+const parseExcel = ({ sheets, date1904 }) => {
+  const wanted = { name: /^name/, price: /^preis/, cycle: /^abrechnung/, due: /^nachste abbuchung/, lead: /^erinnerung/ };
+  for (const rows of sheets) {
+    for (const head of rows.slice(0, 20)) {
+      const titles = Array.from(head.cells, (c) => norm(String(c ?? ''))), at = {};
+      for (const [key, test] of Object.entries(wanted)) at[key] = titles.findIndex((t) => test.test(t));
+      if ([at.name, at.price, at.cycle, at.due].includes(-1)) continue;
+      const found = [], problems = [], broken = new Set();
+      for (const { number, cells } of rows.slice(rows.indexOf(head) + 1)) {
+        const get = (key) => { const v = cells[at[key]]; return typeof v === 'string' ? v.trim() : v ?? ''; };
+        const name = String(get('name')).slice(0, 60), price = get('price'), cycle = norm(String(get('cycle'))), lead = get('lead');
+        if (norm(name) === norm(SAMPLE) || (!name && price === '' && !cycle && get('due') === '' && lead === '')) continue;
+        const cents = typeof price === 'number' ? Math.round(price * 100) : parseCents(price);
+        const yearly = /^(jahr|jaehr)/.test(cycle), due = excelDate(get('due'), date1904);
+        const days = lead === '' ? defaultLead(yearly) : Number(lead);
+        const wrong = !name ? 'Name fehlt' : !(cents > 0) ? 'Preis fehlt oder ist ungültig' : !yearly && !/^monat/.test(cycle) ? 'Abrechnung muss monatlich oder jährlich sein'
+          : !due ? 'Datum fehlt oder ist ungültig' : !(Number.isInteger(days) && days >= 0 && days <= 366) ? 'Erinnerung muss eine Zahl von 0 bis 366 sein' : '';
+        if (wrong) { problems.push('Zeile ' + number + ': ' + wrong); broken.add(norm(name)); } else found.push({ name, cents, yearly, due, lead: days });
+      }
+      return { found, problems, broken };
+    }
+  }
+  return null;
+};
+// Gleichnamige Abos behalten Farbe, Logo und Kennung
+const mergeExcel = ({ found, broken }, replace) => {
+  const pool = [...items], updated = new Map(), added = [];
+  for (const row of found) {
+    const same = pool.filter((x) => norm(x.name) === norm(row.name)), old = same.find((x) => x.yearly === row.yearly) || same[0];
+    if (!old) {
+      const brand = findBrand(row.name);
+      added.push(cleanItem({ ...row, custom: COLORS[(items.length + added.length) % COLORS.length][0], brand: brand && { ...brand, path: paths.get(brand.slug) || '' } }));
+      continue;
+    }
+    pool.splice(pool.indexOf(old), 1);
+    // Gehört das Datum zur bisherigen Serie, bleibt ihr Anfang, sonst würde aus dem 31. mit der Zeit der 28.
+    const kept = old.yearly === row.yearly && row.due <= nextDue(old) && nextDue(old, row.due) === row.due;
+    updated.set(old.id, cleanItem({ ...old, ...row, due: kept ? old.due : row.due }));
+  }
+  // Abos mit fehlerhafter Zeile stehen in der Datei und werden deshalb nie entfernt
+  const missing = new Set(pool.filter((x) => !broken.has(norm(x.name))).map((x) => x.id));
+  const next = items.filter((x) => !replace || !missing.has(x.id)).map((x) => updated.get(x.id) || x).concat(added);
+  return { next, updated: updated.size, added: added.length, missing: missing.size };
+};
+const loadExcel = async (file) => {
+  if (typeof DecompressionStream === 'undefined') return message('Dieser Browser ist zu alt für Excel-Dateien. Aktualisiere ihn und versuche es noch einmal.');
+  let result;
+  try { result = parseExcel(await Xlsx.read(file)); } catch { return message('Diese Datei lässt sich nicht lesen. Speichere sie in Excel als „Excel-Arbeitsmappe (.xlsx)“.'); }
+  if (!result) return message('Die Spalten der Vorlage fehlen in dieser Datei. Lade die leere Vorlage herunter und fülle sie aus.');
+  const { found, problems } = result;
+  const skipped = problems.length ? (problems.length === 1 ? '1 Zeile wird' : problems.length + ' Zeilen werden') + ' ausgelassen:\n' + problems.slice(0, 5).join('\n') + (problems.length > 5 ? '\nund ' + (problems.length - 5) + ' weitere' : '') : '';
+  if (!found.length) return message(problems.length ? 'Kein Abo geladen. ' + problems[0] + '.' : 'In dieser Datei stehen noch keine Abos.');
+  await brandsReady;
+  await Promise.all(found.map((x) => { const b = findBrand(x.name); return b && b.slug ? loadPath(b.slug) : ''; }));
+  const apply = (replace) => () => {
+    const r = mergeExcel(result, replace);
+    if (!commit(r.next)) return message('Der Speicher ist voll. Die Excel-Datei wurde nicht geladen.');
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    renderHome();
+    message([r.added && count(r.added) + ' hinzugefügt', r.updated && count(r.updated) + ' aktualisiert', replace && r.missing && count(r.missing) + ' entfernt'].filter(Boolean).join(', ') + '.');
+  };
+  if (!items.length) {
+    if (skipped) ask(count(found.length) + ' laden?', skipped, 'Laden', apply(false)); else apply(false)();
+    return;
+  }
+  const { missing } = mergeExcel(result, false);
+  if (!missing) return ask(count(found.length) + ' laden?', ['Gleichnamige Abos werden aktualisiert, neue kommen dazu.', skipped].filter(Boolean).join('\n\n'), 'Laden', apply(false));
+  ask(count(found.length) + ' laden?', ['Von deinen Abos ' + (missing === 1 ? 'steht 1' : 'stehen ' + missing) + ' nicht in der Datei. Behalten oder löschen?', skipped].filter(Boolean).join('\n\n'),
+    'Laden und Rest behalten', apply(false), 'Laden und Rest löschen', apply(true));
+};
+
+/* Backup */
+const saveBackup = () => offerFile(new Blob([JSON.stringify({ app: 'abostapel', version: 1, items }, null, 2)], { type: 'application/json' }), 'abostapel-' + today() + '.json', 'Backup');
 const loadBackup = async (file) => {
   let raw;
   try { raw = JSON.parse(await file.text()); } catch { raw = null; }
@@ -346,7 +459,6 @@ const loadBackup = async (file) => {
   const next = cleanList(raw.items);
   if (!next.length) return message('In diesem Backup sind keine Abos.');
   const skipped = raw.items.length - next.length;
-  const count = (n) => n === 1 ? '1 Abo' : n + ' Abos';
   const apply = () => {
     if (!commit(next)) return message('Der Speicher ist voll. Das Backup wurde nicht geladen.');
     renderHome();
@@ -377,8 +489,11 @@ const pickImage = async (file) => {
 $('show-month').addEventListener('click', () => { yearView = false; renderHome(); });
 $('show-year').addEventListener('click', () => { yearView = true; renderHome(); });
 $('add').addEventListener('click', () => openForm(null));
-$('backup-save').addEventListener('click', saveBackup);
-$('backup-load').addEventListener('click', () => $('backup-file').click());
+$('data-open').addEventListener('click', () => { message(''); $('data').showModal(); });
+$('data-close').addEventListener('click', () => $('data').close());
+[['backup-save', saveBackup], ['excel-save', saveExcel], ['excel-template', saveTemplate], ['backup-load', () => $('backup-file').click()], ['excel-load', () => $('excel-file').click()]]
+  .forEach(([id, action]) => $(id).addEventListener('click', () => { $('data').close(); action(); }));
+$('excel-file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) loadExcel(f); e.target.value = ''; });
 $('backup-file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) loadBackup(f); e.target.value = ''; });
 
 const edit = (id, apply) => $(id).addEventListener('input', (e) => { apply(e.target.value); formError(''); renderForm(); });
