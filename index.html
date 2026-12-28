@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'">
   <title>Abostapel</title>
   <meta name="description" content="Abos, Kosten und Erinnerungen im Blick">
   <meta name="theme-color" content="#ffffff">
@@ -34,6 +34,7 @@
       <p id="empty" class="empty" hidden>Noch keine Abos. Füge dein erstes hinzu, dann siehst du hier, was es dich kostet. Viele auf einmal? Unter „Excel und Backup“ gibt es eine Vorlage für den Rechner.</p>
       <div class="backup">
         <button type="button" id="data-open" class="text-button">Excel und Backup</button>
+        <button type="button" id="mail-open" class="text-button">Mail-Erinnerung</button>
         <input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
         <input type="file" id="backup-file" accept="application/json,.json" hidden>
       </div>
@@ -95,6 +96,10 @@
         <p id="calendar-edit" class="hint"></p>
         <button type="button" id="remind-remove" class="text-button">Erinnerung entfernen</button>
       </div>
+      <div id="mail-row" class="checks">
+        <label><input type="checkbox" id="by-mail"> Zusätzlich per Mail erinnern</label>
+        <p id="mail-hint" class="hint"></p>
+      </div>
     </div>
     <div class="footer">
       <p id="form-error" class="message error" role="alert" hidden></p>
@@ -116,8 +121,33 @@
       <button type="button" id="backup-save" class="outline">Backup speichern</button>
       <button type="button" id="backup-load" class="outline">Backup laden</button>
     </div>
-    <p class="hint version">Version 6</p>
+    <p class="hint version">Version 7</p>
     <button type="button" id="data-close" class="primary">Schließen</button>
+  </dialog>
+
+  <dialog id="mail" aria-labelledby="mail-title">
+    <h2 id="mail-title">Mail-Erinnerung</h2>
+    <p class="hint">Ein kleines Skript in deinem eigenen Google-Konto schickt dir am Erinnerungstag morgens eine Mail. Dafür bekommt es Name, Preis und Datum der Abos, bei denen du „Per Mail“ anhakst.</p>
+    <details id="mail-guide">
+      <summary>Skript einrichten, am besten am Rechner</summary>
+      <ol>
+        <li><button type="button" id="script-copy" class="text-button">Skript kopieren</button></li>
+        <li><a href="https://script.new" target="_blank" rel="noopener">Neues Google-Skript öffnen</a>, den vorhandenen Text durch das Skript ersetzen und speichern.</li>
+        <li>Oben die Funktion „einrichten“ wählen, auf „Ausführen“ tippen und den Zugriff erlauben. Bei der Warnung auf „Erweitert“ und dann auf „… öffnen“ tippen: Es ist dein eigenes Skript.</li>
+        <li>„Bereitstellen“, „Neue Bereitstellung“, Typ „Web-App“. Ausführen als „Ich“, Zugriff „Jeder“.</li>
+        <li>Die Web-App-URL kopieren und hier einfügen. Halte sie geheim.</li>
+      </ol>
+    </details>
+    <form id="mail-form" novalidate>
+      <label class="field">Mailadresse <input id="mail-to" type="email" autocomplete="email" maxlength="120"></label>
+      <label class="field">Web-App-URL des Skripts <input id="mail-url" type="url" autocomplete="off" placeholder="https://script.google.com/…/exec" maxlength="300"></label>
+      <p id="mail-status" class="message" role="status" hidden></p>
+      <div class="data-buttons">
+        <button type="submit" id="mail-save" class="primary">Speichern und Testmail senden</button>
+        <button type="button" id="mail-off" class="outline">Mail-Erinnerung ausschalten</button>
+        <button type="button" id="mail-close" class="outline">Schließen</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="confirm" aria-labelledby="confirm-title">

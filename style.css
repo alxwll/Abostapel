@@ -89,7 +89,8 @@ h1 img { width: 32px; height: 32px; }
 .row-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; line-height: 1.2; font-weight: 700; }
 .row-due { display: block; font-size: 14px; }
 .stack-head { margin: 0; padding: 20px 24px 8px; font-size: 14px; font-weight: 500; color: var(--muted); }
-.mark { width: 16px; height: 16px; margin-left: 6px; vertical-align: -2px; }
+.marks { display: inline-block; white-space: nowrap; }
+.mark { width: 16px; height: 16px; margin-right: 6px; vertical-align: -2px; }
 .row-amount { font-size: 20px; font-weight: 700; white-space: nowrap; }
 
 .tile {
@@ -177,5 +178,15 @@ dialog h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.25; overflow-wrap: 
 .dialog-buttons.three #confirm-other { order: 2; }
 #confirm-text { white-space: pre-line; overflow-wrap: anywhere; }
 .data-buttons { display: grid; gap: 8px; margin: 12px 0 24px; }
+.field { display: block; margin-top: 14px; font-size: 14px; color: var(--muted); }
+.field input { display: block; width: 100%; height: 48px; margin-top: 6px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font-size: 16px; }
+#mail-status { margin: 14px 0 0; overflow-wrap: anywhere; }
+#mail .data-buttons { margin-bottom: 0; }
+details { margin-top: 12px; }
+summary { min-height: 44px; padding: 10px 0; font-weight: 500; cursor: pointer; }
+details ol { margin: 0; padding-left: 20px; font-size: 14px; }
+details li { margin-bottom: 8px; }
+details a { color: var(--ink); }
+button:disabled { opacity: 0.6; cursor: default; }
 .version { margin: -12px 0 12px; }
 .data-buttons button, #data-close { min-height: 48px; font-size: 16px; }

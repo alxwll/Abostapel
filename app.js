@@ -2,6 +2,7 @@
 
 const STORE = 'meine-abos-v1';
 const DRAFT = 'meine-abos-entwurf';
+const MAIL = 'abostapel-mail'; // Skript-Adresse und Mailadresse: nur auf diesem Gerät, nicht im Backup
 const DAY = 86400000;
 const COLORS = [['#5B3FD6', 'Violett'], ['#F26B1D', 'Orange'], ['#0B7A5B', 'Dunkelgrün'], ['#F7A8C9', 'Rosa'], ['#8A1C4A', 'Beere'], ['#A9B8D0', 'Graublau']];
 
@@ -147,6 +148,7 @@ const cleanItem = (x) => {
     remind: typeof x.remind === 'string' ? (isDate(x.remind) ? x.remind : '') : oldRemind(x),
     cancelled: x.cancelled === true,
     counted: x.counted !== false,
+    mail: x.mail === true && isDate(x.remind),
     entered: x.entered === true && isDate(x.remind), // an Google Kalender übergeben
     custom: isHex(x.custom) ? x.custom : COLORS[0][0],
     useBrand: x.useBrand !== false,
@@ -167,6 +169,7 @@ const commit = (next) => {
     localStorage.setItem(STORE, JSON.stringify({ version: 1, items: next }));
   } catch { return false; }
   items = next;
+  syncMail();
   return true;
 };
 let items = readStore();
@@ -179,6 +182,7 @@ document.querySelectorAll('dialog').forEach((d) => d.addEventListener('close', (
 /* Übersicht */
 const german = (iso) => iso.split('-').reverse().join('.');
 const BELL = 'M12 2a1.5 1.5 0 0 0-1.5 1.5v.7A6.5 6.5 0 0 0 5.5 10.5V15l-2 2.5V19h17v-1.5l-2-2.500v-4.500a6.500 6.500 0 0 0-5-6.300v-.7A1.500 1.500 0 0 0 12 2zM9.500 20.500a2.500 2.500 0 0 0 5 0z';
+const ENVELOPE = 'M3 4h18a1.500 1.500 0 0 1 1.500 1.500v.6L12 13 1.500 6.100v-.6A1.500 1.500 0 0 1 3 4zM1.500 8.500 12 15.400l10.500-6.900v10A1.500 1.500 0 0 1 21 20H3a1.500 1.500 0 0 1-1.500-1.500z';
 const CANCELLED = 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8.700 6.900 12 10.200l3.300-3.300 1.800 1.800L13.800 12l3.300 3.300-1.800 1.800L12 13.800l-3.300 3.300-1.800-1.800L10.200 12 6.900 8.700z';
 const mark = (label, shape) => {
   const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
@@ -212,8 +216,11 @@ const renderHome = () => {
     tile.setAttribute('aria-hidden', 'true');
     paintTile(tile, x);
     const due = make('span', 'row-due', isOver(x) ? 'Ausgelaufen am ' + german(x.due) : x.cancelled ? 'Läuft ' + when(x.due) + ' aus' : (x.yearly ? 'Jährlich, ' : 'Monatlich, ') + when(nextDue(x)));
-    if (x.cancelled) due.append(mark('Gekündigt', CANCELLED));
-    if (x.entered && openRemind(x)) due.append(mark('Erinnerung am ' + german(x.remind), BELL));
+    const marks = make('span', 'marks', '');
+    if (x.cancelled) marks.append(mark('Gekündigt', CANCELLED));
+    if (mailSetup && x.mail && openRemind(x)) marks.append(mark('Mail am ' + german(x.remind), ENVELOPE));
+    if (x.entered && openRemind(x)) marks.append(mark('Erinnerung am ' + german(x.remind), BELL));
+    if (marks.childNodes.length) due.append(' ', marks);
     text.append(make('span', 'row-name', x.name), due);
     row.append(tile, text, make('span', 'row-amount', euro(perMonth(x) * factor)));
     row.addEventListener('click', () => openForm(x));
@@ -225,13 +232,13 @@ const renderHome = () => {
 
 /* Formular */
 const blankDraft = () => {
-  return { id: '', name: '', price: '', yearly: false, due: addMonths(today(), 1), remind: '', touched: false, entered: '', cancelled: false, counted: true, custom: COLORS[items.length % COLORS.length][0], useBrand: true, brand: null, image: '' };
+  return { id: '', name: '', price: '', yearly: false, due: addMonths(today(), 1), remind: '', touched: false, entered: '', cancelled: false, counted: true, mail: false, custom: COLORS[items.length % COLORS.length][0], useBrand: true, brand: null, image: '' };
 };
 // Das Datum ist nur ein Vorschlag, bis man es ändert oder in den Kalender einträgt.
 const suggest = (d) => { if (!d.touched && isDate(d.due)) d.remind = dayBefore(d, defaultLead(d.yearly)); };
 const draftFrom = (x) => {
   const due = nextDue(x);
-  return { ...x, price: (x.cents / 100).toFixed(2).replace('.', ','), due, shownDue: due, remind: openRemind(x), touched: !!openRemind(x), entered: x.entered ? openRemind(x) : '' };
+  return { ...x, price: (x.cents / 100).toFixed(2).replace('.', ','), due, shownDue: due, remind: openRemind(x), touched: !!openRemind(x), mail: x.mail && !!openRemind(x), entered: x.entered ? openRemind(x) : '' };
 };
 const calendarLink = (d) => {
   const cents = parseCents(d.price);
@@ -284,6 +291,10 @@ const renderForm = () => {
   if (link) $('calendar').href = link; else $('calendar').removeAttribute('href');
   $('calendar-hint').hidden = !link || !!d.entered;
   $('calendar-missing').hidden = !!link;
+  $('mail-row').hidden = !mailSetup;
+  $('by-mail').checked = !!d.mail;
+  $('mail-hint').hidden = !d.mail;
+  $('mail-hint').textContent = mailSetup && isDate(d.remind) ? 'Mail am ' + german(d.remind) + ' an ' + mailSetup.to + ', sobald du das Abo speicherst.' : 'Wähle oben ein Datum bei „Erinnern am“.';
   $('calendar-edit').hidden = $('remind-remove').hidden = !d.entered;
   $('calendar-edit').textContent = !d.entered ? '' : d.entered === d.remind
     ? 'Erinnerung am ' + german(d.entered) + ' an Google Kalender übergeben. Änderst oder entfernst du sie hier, pass auch den Termin im Kalender an.'
@@ -337,6 +348,7 @@ const saveForm = () => {
   if (!cents) return fail('Gib einen Preis ein, z. B. 9,99.', 'price');
   if (!isDate(d.due)) return fail(d.cancelled ? 'Wähle, wann das Abo ausläuft.' : 'Wähle die nächste Abbuchung.', 'due');
   if (d.touched && d.remind && d.remind < today()) return fail('Dieses Erinnerungsdatum ist schon vorbei. Wähle ein späteres oder leere das Feld.', 'remind');
+  if (mailSetup && d.mail && !isDate(d.remind)) return fail('Für die Mail fehlt das Datum bei „Erinnern am“.', 'remind');
   const old = items.find((x) => x.id === d.id);
   // Nur bei geändertem Datum neu speichern, sonst würde aus dem 31. mit der Zeit der 28.
   const due = old && !d.cancelled && !old.cancelled && d.due === d.shownDue ? old.due : d.due;
@@ -380,10 +392,117 @@ const offerFile = async (blob, name, done) => {
 };
 const count = (n) => n === 1 ? '1 Abo' : n + ' Abos';
 
+/* Mail-Erinnerung über das eigene Google-Skript */
+const readMail = () => {
+  try { const m = JSON.parse(localStorage.getItem(MAIL)); return m && typeof m.url === 'string' && typeof m.to === 'string' && m.device ? m : null; } catch { return null; }
+};
+let mailSetup = readMail();
+let mailBusy = false;
+const storeMail = (m) => { mailSetup = m; try { if (m) localStorage.setItem(MAIL, JSON.stringify(m)); else localStorage.removeItem(MAIL); } catch { /* beim nächsten Start neu eingeben */ } };
+const mailReminders = () => items.filter((x) => x.mail && openRemind(x)).map((x) => ({
+  id: x.id,
+  date: x.remind,
+  subject: 'Abo-Erinnerung: ' + x.name,
+  text: x.name + ': ' + euro(x.cents) + (x.yearly ? ' pro Jahr' : ' pro Monat') + '\n'
+    + (x.cancelled ? 'Gekündigt, läuft aus am ' : 'Nächste Abbuchung: ') + german(nextDue(x, x.remind)) + (x.cancelled ? '' : '\n\nBrauchst du das Abo noch?')
+}));
+const MAIL_ERRORS = {
+  mail: 'Diese Mailadresse nimmt das Skript nicht an.',
+  einrichten: 'Im Skript fehlt noch Schritt 3: Führe dort einmal „einrichten“ aus.'
+};
+const callScript = async (setup, body) => {
+  let data;
+  try {
+    const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 30000);
+    // Als einfacher Text ohne eigene Kopfzeilen, sonst lehnt Google die Anfrage ab
+    const res = await fetch(setup.url, { method: 'POST', body: JSON.stringify({ ...body, device: setup.device, to: setup.to }), credentials: 'omit', signal: abort.signal });
+    data = await res.json();
+    clearTimeout(timer);
+  } catch { throw new Error('Das Skript antwortet nicht. Prüfe Internet und Adresse, und ob beim Bereitstellen als Zugriff „Jeder“ gewählt ist.'); }
+  if (!data || !data.ok) throw new Error(MAIL_ERRORS[data && data.error] || 'Das Skript meldet einen Fehler. Kopiere es neu und stelle es noch einmal bereit.');
+};
+// Überträgt nur, wenn sich etwas geändert hat. Klappt es nicht, folgt der nächste Versuch beim Öffnen oder sobald wieder Internet da ist.
+const syncMail = async () => {
+  if (!mailSetup || mailBusy) return;
+  const setup = mailSetup, reminders = mailReminders(), state = JSON.stringify([setup.to, reminders]);
+  if (setup.synced === state) return;
+  mailBusy = true;
+  let done = false;
+  try {
+    await callScript(setup, { action: 'sync', reminders });
+    done = true;
+    if (mailSetup === setup) storeMail({ ...setup, synced: state });
+  } catch (e) {
+    if (mailSetup === setup && !draft) message('Mail-Erinnerungen noch nicht übertragen, die App versucht es später noch einmal. ' + e.message);
+  } finally { mailBusy = false; }
+  if (done || mailSetup !== setup) syncMail(); // in der Zwischenzeit geändert?
+};
+const mailIdle = async () => { while (mailBusy) await new Promise((r) => setTimeout(r, 100)); };
+const mailStatus = (text, error) => { $('mail-status').textContent = text; $('mail-status').hidden = !text; $('mail-status').classList.toggle('error', !!error); };
+const mailWorking = (on) => ['mail-save', 'mail-off'].forEach((id) => { $(id).disabled = on; });
+const openMail = () => {
+  message('');
+  $('mail-to').value = mailSetup ? mailSetup.to : '';
+  $('mail-url').value = mailSetup ? mailSetup.url : '';
+  $('mail-off').hidden = !mailSetup;
+  $('mail-guide').open = !mailSetup;
+  const n = mailReminders().length, current = mailSetup && mailSetup.synced === JSON.stringify([mailSetup.to, mailReminders()]);
+  mailStatus(!mailSetup ? '' : !current ? 'Eingerichtet, aber noch nicht alles übertragen.' : n ? 'Aktiv: ' + (n === 1 ? '1 Mail' : n + ' Mails') + ' geplant.' : 'Aktiv. Noch bei keinem Abo angehakt.');
+  $('mail').showModal();
+};
+const saveMail = async () => {
+  const to = $('mail-to').value.trim(), url = $('mail-url').value.trim();
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) { mailStatus('Gib eine gültige Mailadresse ein.', true); return $('mail-to').focus(); }
+  if (!/^https:\/\/script\.google\.com\/(a\/)?macros\/([\w.-]+\/)?s\/[\w-]+\/exec$/.test(url)) { mailStatus('Das ist nicht die Web-App-URL. Sie beginnt mit „https://script.google.com/macros/s/“ und endet mit „/exec“.', true); return $('mail-url').focus(); }
+  const setup = { url, to, device: mailSetup ? mailSetup.device : newId().replace(/[^a-z0-9]/g, '') };
+  mailWorking(true);
+  mailStatus('Testmail wird gesendet …');
+  try {
+    await callScript(setup, { action: 'test' });
+    await mailIdle();
+    // Ein früher eingetragenes Skript soll nichts mehr doppelt schicken
+    if (mailSetup && mailSetup.url !== url) await callScript(mailSetup, { action: 'sync', reminders: [] }).catch(() => {});
+    storeMail(setup);
+    $('mail-off').hidden = false;
+    $('mail-guide').open = false;
+    mailStatus('Testmail an ' + to + ' ist unterwegs. Schau auch im Spam nach. Im Abo kannst du jetzt „Zusätzlich per Mail erinnern“ anhaken.');
+    renderHome();
+    syncMail();
+  } catch (e) { mailStatus(e.message, true); }
+  mailWorking(false);
+};
+const stopMail = async () => {
+  mailWorking(true);
+  mailStatus('Geplante Mails werden gelöscht …');
+  try {
+    await mailIdle();
+    await callScript(mailSetup, { action: 'sync', reminders: [] });
+    storeMail(null);
+    $('mail').close();
+    renderHome();
+    message('Mail-Erinnerung ausgeschaltet, geplante Mails sind gelöscht.');
+  } catch (e) { mailStatus('Noch nicht ausgeschaltet. ' + e.message, true); }
+  mailWorking(false);
+};
+$('mail-open').addEventListener('click', openMail);
+$('mail-close').addEventListener('click', () => $('mail').close());
+$('mail-off').addEventListener('click', stopMail);
+$('mail-form').addEventListener('submit', (e) => { e.preventDefault(); if (!$('mail-save').disabled) saveMail(); });
+$('script-copy').addEventListener('click', async () => {
+  try {
+    const res = await fetch('mail-skript.txt');
+    if (!res.ok) throw new Error(res.status);
+    await navigator.clipboard.writeText(await res.text());
+    mailStatus('Skript kopiert.');
+  } catch { mailStatus('Kopieren hat nicht geklappt. Öffne ' + APP_URL + 'mail-skript.txt und kopiere den Text von dort.', true); }
+});
+window.addEventListener('online', () => syncMail());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncMail(); });
+
 /* Excel */
 const SAMPLE = 'Muster: Netflix';
 const APP_URL = 'https://alxwll.github.io/Abostapel/';
-const COLUMNS = [['Name', 32, 9], ['Preis in Euro', 16, 2], ['Abrechnung', 16, 0], ['Nächste Abbuchung', 22, 3], ['Erinnern am', 18, 3], ['Gekündigt', 13, 0], ['Mitrechnen', 13, 0]];
+const COLUMNS = [['Name', 32, 9], ['Preis in Euro', 16, 2], ['Abrechnung', 16, 0], ['Nächste Abbuchung', 22, 3], ['Erinnern am', 18, 3], ['Gekündigt', 13, 0], ['Mitrechnen', 13, 0], ['Per Mail', 11, 0]];
 const EXCEL_STYLES = '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts>'
   + '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><i/><sz val="11"/><color rgb="FF8A4B00"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FF4D5A75"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF0563C1"/><name val="Calibri"/></font></fonts>'
   + '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14213D"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE8B8"/></patternFill></fill></fills>'
@@ -396,7 +515,7 @@ const EXCEL_ZERO = toDay('1899-12-30');
 const makeExcel = (rows, hints) => {
   const lines = [COLUMNS.map(([title]) => [title, 1]), ...rows], size = COLUMNS.length;
   hints.forEach((text, i) => { const line = lines[i] = lines[i] || []; for (let x = line.length; x <= size; x++) line[x] = null; line[size + 1] = [text, i ? 7 : 10]; });
-  return Xlsx.write({ name: 'Abos', columns: [...COLUMNS.map(([, width, style]) => [width, style]), [4, 0], [90, 7]], rows: lines, styles: EXCEL_STYLES, lists: [['C2:C1000', ['monatlich', 'jährlich']], ['F2:G1000', ['ja', 'nein']]], link: [String.fromCharCode(66 + size) + '1', APP_URL] });
+  return Xlsx.write({ name: 'Abos', columns: [...COLUMNS.map(([, width, style]) => [width, style]), [4, 0], [90, 7]], rows: lines, styles: EXCEL_STYLES, lists: [['C2:C1000', ['monatlich', 'jährlich']], ['F2:H1000', ['ja', 'nein']]], link: [String.fromCharCode(66 + size) + '1', APP_URL] });
 };
 const HINTS = [
   'Zur App: ' + APP_URL,
@@ -407,11 +526,12 @@ const HINTS = [
   'Damit die Erinnerung kommt, öffne das Abo in der App und trage den Termin in Google Kalender ein.',
   'Gekündigt: ja oder nein. Bei ja steht unter „Nächste Abbuchung“, wann das Abo ausläuft.',
   'Mitrechnen: nein nimmt den Eintrag aus der Gesamtsumme, z. B. für Strom. Leer heißt ja.',
+  'Per Mail: ja schickt am Tag von „Erinnern am“ eine Mail, wenn du das in der App eingerichtet hast.',
   'Logo und Farbe findet die App über den Namen.'
 ];
-const excelRow = (name, cents, yearly, due, remind, cancelled, counted, s) => [[name, s[0]], [cents / 100, s[1]], [yearly ? 'jährlich' : 'monatlich', s[2]], [toDay(due) - EXCEL_ZERO, s[3]], remind ? [toDay(remind) - EXCEL_ZERO, s[4]] : null, [cancelled ? 'ja' : 'nein', s[2]], [counted ? 'ja' : 'nein', s[2]]];
-const saveExcel = () => offerFile(makeExcel(items.map((x) => excelRow(x.name, x.cents, x.yearly, nextDue(x), openRemind(x), x.cancelled, x.counted, [9, 2, 0, 3, 3])), HINTS), 'abostapel-' + today() + '.xlsx', 'Excel-Datei');
-const saveTemplate = () => offerFile(makeExcel([excelRow(SAMPLE, 1499, false, addMonths(today(), 1), fromDay(toDay(addMonths(today(), 1)) - 2), false, true, [4, 5, 4, 6, 6])], [...HINTS, 'Die farbige Musterzeile kannst du stehen lassen, die App überspringt sie. Deine Abos beginnen in Zeile 3.']), 'abostapel-vorlage.xlsx', 'Vorlage');
+const excelRow = (name, cents, yearly, due, remind, cancelled, counted, mail, s) => [[name, s[0]], [cents / 100, s[1]], [yearly ? 'jährlich' : 'monatlich', s[2]], [toDay(due) - EXCEL_ZERO, s[3]], remind ? [toDay(remind) - EXCEL_ZERO, s[4]] : null, [cancelled ? 'ja' : 'nein', s[2]], [counted ? 'ja' : 'nein', s[2]], [mail ? 'ja' : 'nein', s[2]]];
+const saveExcel = () => offerFile(makeExcel(items.map((x) => excelRow(x.name, x.cents, x.yearly, nextDue(x), openRemind(x), x.cancelled, x.counted, x.mail && !!openRemind(x), [9, 2, 0, 3, 3])), HINTS), 'abostapel-' + today() + '.xlsx', 'Excel-Datei');
+const saveTemplate = () => offerFile(makeExcel([excelRow(SAMPLE, 1499, false, addMonths(today(), 1), fromDay(toDay(addMonths(today(), 1)) - 2), false, true, false, [4, 5, 4, 6, 6])], [...HINTS, 'Die farbige Musterzeile kannst du stehen lassen, die App überspringt sie. Deine Abos beginnen in Zeile 3.']), 'abostapel-vorlage.xlsx', 'Vorlage');
 
 const excelDate = (v, date1904) => {
   if (typeof v === 'number') return v >= 1 && v < 2900000 ? fromDay(Math.floor(v) + EXCEL_ZERO + (date1904 ? 1462 : 0)) : '';
@@ -422,7 +542,7 @@ const excelDate = (v, date1904) => {
 // true, false oder null, wenn etwas anderes als ja/nein dasteht
 const yesNo = (v, empty) => { const t = norm(String(v)); return t === '' ? empty : /^(ja?|x|1|wahr|true)$/.test(t) ? true : /^(n|nein|0|falsch|false)$/.test(t) ? false : null; };
 const parseExcel = ({ sheets, date1904 }) => {
-  const wanted = { name: /^name/, price: /^preis/, cycle: /^abrechnung/, due: /^nachste abbuchung/, remind: /^erinnern am/, lead: /^erinnerung/, cancelled: /^gekundigt/, counted: /^mitrechnen/ };
+  const wanted = { name: /^name/, price: /^preis/, cycle: /^abrechnung/, due: /^nachste abbuchung/, remind: /^erinnern am/, lead: /^erinnerung/, cancelled: /^gekundigt/, counted: /^mitrechnen/, mail: /^per mail/ };
   for (const rows of sheets) {
     for (const head of rows.slice(0, 20)) {
       const titles = Array.from(head.cells, (c) => norm(String(c ?? ''))), at = {};
@@ -436,16 +556,17 @@ const parseExcel = ({ sheets, date1904 }) => {
         const cents = typeof price === 'number' ? Math.round(price * 100) : parseCents(price);
         const yearly = /^(jahr|jaehr)/.test(cycle), due = excelDate(get('due'), date1904);
         // Die erste Vorlage hatte statt „Erinnern am“ die Spalte „Erinnerung (Tage vorher)“
-        const days = Number(lead), remind = excelDate(wish, date1904), cancelled = yesNo(get('cancelled'), false), counted = yesNo(get('counted'), true);
+        const days = Number(lead), remind = excelDate(wish, date1904), cancelled = yesNo(get('cancelled'), false), counted = yesNo(get('counted'), true), mail = yesNo(get('mail'), false);
         const wrong = !name ? 'Name fehlt' : !(cents > 0) ? 'Preis fehlt oder ist ungültig' : !yearly && !/^monat/.test(cycle) ? 'Abrechnung muss monatlich oder jährlich sein'
           : !due ? 'Datum fehlt oder ist ungültig' : wish !== '' && !remind ? 'Datum bei „Erinnern am“ ist ungültig'
-          : cancelled === null ? 'Gekündigt muss ja oder nein sein' : counted === null ? 'Mitrechnen muss ja oder nein sein'
+          : cancelled === null ? 'Gekündigt muss ja oder nein sein' : counted === null ? 'Mitrechnen muss ja oder nein sein' : mail === null ? 'Per Mail muss ja oder nein sein' : mail && !remind ? 'Für „Per Mail“ fehlt das Datum bei „Erinnern am“'
           : !(Number.isInteger(days) && days >= 0 && days <= 366) ? 'Erinnerung muss eine Zahl von 0 bis 366 sein' : '';
         if (wrong) { problems.push('Zeile ' + number + ': ' + wrong); broken.add(norm(name)); } else {
           const row = { name, cents, yearly, due };
           // Fehlt eine Spalte ganz, bleibt der vorhandene Wert unangetastet
           if (at.cancelled >= 0) row.cancelled = cancelled;
           if (at.counted >= 0) row.counted = counted;
+          if (at.mail >= 0) row.mail = mail;
           if (at.remind >= 0) row.remind = openRemind({ remind }); else if (at.lead >= 0) row.remind = lead === '' ? '' : dayBefore(row, days);
           found.push(row);
         }
@@ -492,9 +613,11 @@ const loadExcel = async (file) => {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     renderHome();
     const gone = found.filter((x) => x.cancelled).length, out = found.filter((x) => x.counted === false).length;
-    const open = items.filter((x) => openRemind(x) && !x.entered && found.some((f) => norm(f.name) === norm(x.name))).map((x) => x.name);
+    const mails = found.filter((x) => x.mail && x.remind).length;
+    const open = items.filter((x) => openRemind(x) && !x.entered && !(mailSetup && x.mail) && found.some((f) => norm(f.name) === norm(x.name))).map((x) => x.name);
     message([r.added && count(r.added) + ' hinzugefügt', r.updated && count(r.updated) + ' aktualisiert', replace && r.missing && count(r.missing) + ' entfernt'].filter(Boolean).join(', ') + '.'
       + (gone || out ? ' Laut Datei ' + [gone && gone + ' gekündigt', out && out + ' nicht in der Summe'].filter(Boolean).join(', ') + '.' : '')
+      + (mails && !mailSetup ? ' Für Mails richte unten die Mail-Erinnerung ein.' : '')
       + (open.length ? ' Erinnerung noch in den Kalender eintragen: ' + open.slice(0, 5).join(', ') + (open.length > 5 ? ' und ' + (open.length - 5) + ' weitere' : '') + '.' : ''));
   };
   if (!items.length) {
@@ -564,13 +687,14 @@ $('cancelled').addEventListener('change', (e) => {
   formError('');
   renderForm();
 });
+$('by-mail').addEventListener('change', (e) => { draft.mail = e.target.checked; if (draft.mail) draft.touched = true; formError(''); renderForm(); });
 $('counted').addEventListener('change', (e) => { draft.counted = e.target.checked; renderForm(); });
 edit('due', (v) => { draft.due = v; suggest(draft); });
 edit('remind', (v) => { draft.remind = v; draft.touched = true; });
 // Bei gespeicherten Abos gilt die Erinnerung sofort, auch wenn man danach nicht mehr speichert.
 const storeRemind = () => { const d = draft; if (d.id) commit(items.map((x) => x.id === d.id ? { ...x, remind: d.touched ? d.remind : '', entered: !!d.entered } : x)); };
 $('remind-remove').addEventListener('click', () => {
-  Object.assign(draft, { entered: '', touched: false });
+  Object.assign(draft, { entered: '', touched: !!draft.mail });
   suggest(draft);
   storeRemind();
   formError('');
@@ -600,6 +724,7 @@ $('form').addEventListener('submit', (e) => { e.preventDefault(); saveForm(); })
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !draft) renderHome(); });
 
 /* Start */
+syncMail();
 const restoreDraft = () => {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT));

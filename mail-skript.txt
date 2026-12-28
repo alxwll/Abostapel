@@ -1,0 +1,91 @@
+// Abostapel: Mail-Erinnerungen
+// Dieses Skript läuft in deinem eigenen Google-Konto (script.google.com).
+// Halte die Web-App-Adresse geheim: Wer sie kennt, kann über dein Konto Mails auslösen.
+
+const ZONE = 'Europe/Berlin';
+const STUNDE = 7; // Mails gehen täglich zwischen 7 und 8 Uhr raus
+
+// Einmal von Hand ausführen: fragt nach dem Zugriff und legt den täglichen Lauf an.
+function einrichten() {
+  ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'taeglich').forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('taeglich').timeBased().everyDays(1).atHour(STUNDE).inTimezone(ZONE).create();
+  console.log('Fertig. Heute noch möglich: ' + MailApp.getRemainingDailyQuota() + ' Mails.');
+}
+
+function taeglich() {
+  mitSperre_(versenden_);
+}
+
+function doGet() {
+  return antwort_({ ok: true, app: 'abostapel' });
+}
+
+// Die App schickt { action: 'test' | 'sync', device, to, reminders }.
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents);
+    const to = String(data.to || '').trim();
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) return antwort_({ ok: false, error: 'mail' });
+    if (!/^[a-z0-9]{6,40}$/.test(data.device)) return antwort_({ ok: false, error: 'device' });
+    const hatLauf = ScriptApp.getProjectTriggers().some((t) => t.getHandlerFunction() === 'taeglich');
+    if (!hatLauf) return antwort_({ ok: false, error: 'einrichten' });
+    if (data.action === 'test') {
+      MailApp.sendEmail({ to: to, subject: 'Abostapel: Testmail', body: 'Die Mail-Erinnerung funktioniert.', name: 'Abostapel' });
+      return antwort_({ ok: true });
+    }
+    if (data.action !== 'sync' || !Array.isArray(data.reminders) || data.reminders.length > 300) return antwort_({ ok: false, error: 'daten' });
+    return antwort_(mitSperre_(() => {
+      const count = speichern_(data.device, to, data.reminders);
+      // Kommt etwas für heute erst nach dem täglichen Lauf an, geht es sofort raus.
+      if (Number(Utilities.formatDate(new Date(), ZONE, 'H')) > STUNDE) versenden_();
+      return { ok: true, count: count };
+    }));
+  } catch (error) {
+    console.error(error);
+    return antwort_({ ok: false, error: 'skript' });
+  }
+}
+
+// Jedes Gerät ersetzt nur seine eigenen Einträge.
+function speichern_(device, to, reminders) {
+  const store = PropertiesService.getScriptProperties(), old = store.getProperties(), prefix = 'r:' + device + ':', next = {};
+  reminders.forEach((r) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || !r.id) return;
+    const key = prefix + String(r.id).slice(0, 40), before = old[key] ? JSON.parse(old[key]) : null;
+    next[key] = JSON.stringify({
+      to: to,
+      date: r.date,
+      subject: String(r.subject || '').replace(/\s+/g, ' ').slice(0, 150),
+      text: String(r.text || '').slice(0, 1000),
+      sent: !!before && before.date === r.date && before.sent
+    });
+  });
+  Object.keys(old).filter((k) => k.indexOf(prefix) === 0 && !next[k]).forEach((k) => store.deleteProperty(k));
+  store.setProperties(next, false);
+  return Object.keys(next).length;
+}
+
+function versenden_() {
+  const store = PropertiesService.getScriptProperties(), all = store.getProperties(), today = Utilities.formatDate(new Date(), ZONE, 'yyyy-MM-dd');
+  Object.keys(all).filter((k) => k.indexOf('r:') === 0).forEach((k) => {
+    const r = JSON.parse(all[k]);
+    if (r.sent || r.date > today) return;
+    try {
+      MailApp.sendEmail({ to: r.to, subject: r.subject, body: r.text, name: 'Abostapel' });
+      r.sent = true;
+      store.setProperty(k, JSON.stringify(r));
+    } catch (error) {
+      console.error(error); // bleibt offen und wird beim nächsten Lauf noch einmal versucht
+    }
+  });
+}
+
+function mitSperre_(arbeit) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return arbeit(); } finally { lock.releaseLock(); }
+}
+
+function antwort_(data) {
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}
