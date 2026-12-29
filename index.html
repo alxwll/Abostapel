@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.dropboxapi.com https://content.dropboxapi.com https://www.google.com https://*.gstatic.com https://icons.duckduckgo.com https://icon.horse https://unavatar.io; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Abostapel</title>
   <meta name="description" content="Abos, Kosten und Erinnerungen im Blick">
   <meta name="theme-color" content="#ffffff">
@@ -11,42 +12,52 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/app-180.png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script src="config.js" defer></script>
   <script src="excel.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="farbe-logo.js" defer></script>
+  <script src="mail.js" defer></script>
+  <script src="dropbox.js" defer></script>
+  <script src="daten.js" defer></script>
+  <script src="start.js" defer></script>
 </head>
 <body>
   <main id="home" class="screen">
     <header class="summary">
       <div class="summary-top">
-        <h1><img src="icons/logo.svg" alt="" width="36" height="36">Abostapel</h1>
-        <div class="segmented compact">
+        <h1><img src="icons/logo.svg" alt="" width="32" height="32">Abostapel</h1>
+        <button type="button" id="settings-open" class="icon-button" aria-label="Einstellungen">
+          <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.900 2.900l-.1-.1a1.700 1.700 0 0 0-2.800 1.200V21a2 2 0 0 1-4 0v-.1a1.700 1.700 0 0 0-2.900-1.200l-.1.1a2 2 0 1 1-2.800-2.900l.1-.1A1.700 1.700 0 0 0 3.100 14H3a2 2 0 0 1 0-4h.1a1.700 1.700 0 0 0 1.200-2.900l-.1-.1A2 2 0 1 1 7.100 4.200l.1.1A1.700 1.700 0 0 0 10 3.100V3a2 2 0 0 1 4 0v.1a1.700 1.700 0 0 0 2.900 1.200l.1-.1a2 2 0 1 1 2.800 2.900l-.1.1a1.700 1.700 0 0 0 1.200 2.800h.1a2 2 0 0 1 0 4h-.1a1.700 1.700 0 0 0-1.500 1z"></path></svg>
+          <span id="settings-dot" class="dot" hidden></span>
+        </button>
+      </div>
+      <div id="total" class="total"></div>
+      <div class="summary-bottom">
+        <div id="facts" class="muted"></div>
+        <div class="segmented compact" role="group" aria-label="Zeitraum">
           <button type="button" id="show-month" aria-pressed="true">Monat</button>
           <button type="button" id="show-year" aria-pressed="false">Jahr</button>
         </div>
       </div>
-      <div id="total" class="total"></div>
-      <div id="next" class="muted"></div>
+      <div id="next" class="muted next" hidden></div>
     </header>
     <div class="scroll">
+      <div id="alerts" class="alerts"></div>
       <div id="stack"></div>
-      <p id="empty" class="empty" hidden>Noch keine Abos. Füge dein erstes hinzu, dann siehst du hier, was es dich kostet. Viele auf einmal? Unter „Excel und Backup“ gibt es eine Vorlage für den Rechner.</p>
-      <div class="backup">
-        <button type="button" id="data-open" class="text-button">Excel und Backup</button>
-        <button type="button" id="mail-open" class="text-button">Mail-Erinnerung</button>
-        <input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-        <input type="file" id="backup-file" accept="application/json,.json" hidden>
+      <div id="empty" class="empty" hidden>
+        <p><strong>Noch keine Abos.</strong></p>
+        <p>Name und Preis reichen. Alles andere ist freiwillig.</p>
+        <button type="button" id="empty-restore" class="text-button">Vorhandene Abos laden</button>
       </div>
     </div>
     <div class="footer">
       <p id="home-message" class="message" role="status" hidden></p>
       <button type="button" id="add" class="primary">Abo hinzufügen</button>
-      <p class="version">V11</p>
     </div>
   </main>
 
-  <form id="form" class="screen" novalidate hidden>
+  <form id="form" class="screen" novalidate autocomplete="off" hidden>
     <header id="form-head" class="form-head">
       <div class="form-bar">
         <button type="button" id="back" class="icon-button" aria-label="Zurück zur Übersicht">
@@ -56,51 +67,112 @@
       </div>
       <div class="name-row">
         <label>Name
-          <input id="name" placeholder="z. B. Netflix" autocomplete="off" maxlength="60" enterkeyhint="next">
+          <input id="name" placeholder="z. B. Netflix" maxlength="60" enterkeyhint="next">
         </label>
-        <span id="form-tile" class="tile large" aria-hidden="true"></span>
+        <button type="button" id="form-tile" class="tile large" aria-label="Logo ändern"></button>
       </div>
-      <label>Preis in Euro
-        <input id="price" placeholder="0,00" inputmode="decimal" autocomplete="off" maxlength="12">
+      <label><span id="price-label">Preis in Euro</span>
+        <input id="price" placeholder="0,00" inputmode="decimal" maxlength="12" enterkeyhint="done">
       </label>
     </header>
     <div class="scroll form-body">
-      <div id="look" class="look">
-        <div id="swatches" class="swatches" role="group" aria-label="Farbe"></div>
-        <button type="button" id="image-pick" class="text-button">Eigenes Logo wählen</button>
-        <input type="file" id="image-file" accept="image/*" hidden>
-      </div>
-      <button type="button" id="brand-toggle" class="text-button">Farbe und Logo selbst wählen</button>
       <div>
-        <div class="segmented">
+        <div class="segmented" role="group" aria-label="Abrechnung">
           <button type="button" id="monthly" aria-pressed="true">Monatlich</button>
           <button type="button" id="yearly" aria-pressed="false">Jährlich</button>
         </div>
-        <div id="cost" class="muted cost"></div>
+        <div id="cost" class="muted cost" aria-live="polite"></div>
       </div>
-      <div class="checks">
-        <label><input type="checkbox" id="cancelled"> Schon gekündigt</label>
-        <p id="cancelled-hint" class="hint">Zählt bis zum Ablauf noch mit und fällt dann von selbst aus der Summe.</p>
-        <label><input type="checkbox" id="counted"> In der Gesamtsumme mitrechnen</label>
+
+      <div class="look">
+        <button type="button" id="color-open" class="outline"><span id="color-chip" class="chip" aria-hidden="true"></span>Farbe</button>
+        <button type="button" id="logo-open" class="outline">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><circle cx="8.500" cy="9.500" r="1.500"></circle><path d="M21 16l-5-5L6 20"></path></svg>
+          Logo
+        </button>
       </div>
-      <div class="dates">
-        <label><span id="due-label"></span> <input type="date" id="due"></label>
-        <label>Erinnern am <input type="date" id="remind"></label>
-      </div>
-      <div class="calendar">
-        <a id="calendar" class="outline" target="_blank" rel="noopener">
-          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"></path></svg>
-          In Google Kalender eintragen
-        </a>
-        <p id="calendar-hint" class="hint">Ohne diesen Schritt gibt es keine Erinnerung. Der Termin ist einmalig und fertig ausgefüllt, du speicherst ihn nur noch. Für eine Mail wählst du bei der Benachrichtigung „E&#8209;Mail“.</p>
-        <p id="calendar-missing" class="hint">Gib Name, Preis und ein Erinnerungsdatum ab heute ein, dann kannst du den Termin in Google Kalender eintragen.</p>
-        <p id="calendar-edit" class="hint"></p>
-        <button type="button" id="remind-remove" class="text-button">Erinnerung entfernen</button>
-      </div>
-      <div id="mail-row" class="checks">
-        <label><input type="checkbox" id="by-mail"> Zusätzlich per Mail erinnern</label>
-        <p id="mail-hint" class="hint"></p>
-      </div>
+
+      <details id="share" class="card">
+        <summary><span>Geteilt mit</span><span id="share-info" class="info"></span></summary>
+        <div class="card-body">
+          <div class="line">
+            <span id="members-label">Personen, dich mitgezählt</span>
+            <div class="stepper" role="group" aria-labelledby="members-label">
+              <button type="button" id="members-less" aria-label="Eine Person weniger">−</button>
+              <output id="members" aria-live="polite">1</output>
+              <button type="button" id="members-more" aria-label="Eine Person mehr">+</button>
+            </div>
+          </div>
+          <div id="share-more">
+            <label class="field">Mein Anteil in Euro
+              <input id="own" inputmode="decimal" maxlength="12">
+            </label>
+            <p class="hint">Leer lassen, wenn alle gleich viel zahlen.</p>
+            <div id="names" class="names"></div>
+          </div>
+        </div>
+      </details>
+
+      <details id="contract" class="card">
+        <summary><span>Vertrag und Kündigung</span><span id="contract-info" class="info"></span></summary>
+        <div class="card-body">
+          <label class="check"><input type="checkbox" id="cancelled"> Schon gekündigt</label>
+          <div id="term-row" class="pair">
+            <label class="field">Vertragsbeginn <input type="date" id="start"></label>
+            <label class="field">Laufzeit
+              <select id="term"><option value="">keine Angabe</option><option value="1">1 Monat</option><option value="3">3 Monate</option><option value="6">6 Monate</option><option value="12">12 Monate</option><option value="18">18 Monate</option><option value="24">24 Monate</option></select>
+            </label>
+          </div>
+          <label class="field"><span id="end-label">Vertragsende</span> <input type="date" id="end"></label>
+          <p id="end-hint" class="hint"></p>
+          <div id="notice-rows">
+            <div class="pair">
+              <label class="field">Kündigungsfrist <input id="notice" inputmode="numeric" maxlength="3" placeholder="0"></label>
+              <label class="field"><span class="sr">Einheit der Kündigungsfrist</span><span aria-hidden="true">&nbsp;</span>
+                <select id="notice-unit"><option value="m">Monate</option><option value="w">Wochen</option><option value="d">Tage</option></select>
+              </label>
+            </div>
+            <label class="field">Nach dem Vertragsende
+              <select id="renew"><option value="1">läuft weiter, monatlich kündbar</option><option value="3">verlängert sich um 3 Monate</option><option value="6">verlängert sich um 6 Monate</option><option value="12">verlängert sich um 12 Monate</option><option value="24">verlängert sich um 24 Monate</option><option value="0">endet von selbst</option></select>
+            </label>
+            <div id="deadline" class="deadline" hidden>
+              <p id="deadline-text"></p>
+              <label class="field">Daran erinnern
+                <select id="lead"><option value="7">1 Woche vorher</option><option value="14">2 Wochen vorher</option><option value="30">1 Monat vorher</option><option value="90">3 Monate vorher</option></select>
+              </label>
+              <p class="hint">Ab dann steht das Abo oben in der Übersicht. Kalender und Mail findest du unter „Erinnerung“.</p>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details id="remember" class="card">
+        <summary><span>Erinnerung</span><span id="remember-info" class="info"></span></summary>
+        <div class="card-body">
+          <label class="field">Erinnern am <input type="date" id="remind"></label>
+          <a id="calendar" class="outline" target="_blank" rel="noopener">In Google Kalender eintragen</a>
+          <button type="button" id="ics" class="text-button">Andere Kalender-App</button>
+          <p id="calendar-hint" class="hint">Ohne diesen Schritt gibt es keine Benachrichtigung am Handy. Der Termin ist einmalig und fertig ausgefüllt, du speicherst ihn nur noch.</p>
+          <p id="calendar-missing" class="hint">Gib Name, Preis und ein Datum ab heute ein, dann kannst du den Termin in deinen Kalender eintragen.</p>
+          <p id="calendar-edit" class="hint"></p>
+          <button type="button" id="remind-remove" class="text-button">Erinnerung entfernen</button>
+          <div id="mail-row">
+            <label class="check"><input type="checkbox" id="by-mail"> Per Mail erinnern</label>
+            <p id="mail-hint" class="hint"></p>
+          </div>
+        </div>
+      </details>
+
+      <details id="more" class="card">
+        <summary><span>Weitere Angaben</span><span id="more-info" class="info"></span></summary>
+        <div class="card-body">
+          <label class="check"><input type="checkbox" id="counted"> In der Gesamtsumme mitrechnen</label>
+          <label class="field">Nächste Abbuchung <input type="date" id="due"></label>
+          <p class="hint">Nur wenn du sehen willst, wann das Geld abgeht. Die Folgetermine rechnet die App selbst weiter.</p>
+          <label class="field">Website <input id="web" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="200" placeholder="z. B. netflix.com"></label>
+          <a id="web-link" class="text-button" target="_blank" rel="noopener noreferrer" hidden>Website öffnen</a>
+        </div>
+      </details>
     </div>
     <div class="footer">
       <p id="form-error" class="message error" role="alert" hidden></p>
@@ -108,26 +180,77 @@
     </div>
   </form>
 
-  <dialog id="data" aria-labelledby="data-title">
-    <h2 id="data-title">Excel</h2>
-    <p class="hint">Fülle die Vorlage am Rechner aus, schick dir die Datei aufs Handy und lade sie dort hoch. Deine Abos liegen nur auf dem Gerät, auf dem du sie eingibst oder hochlädst.</p>
-    <div class="data-buttons">
-      <button type="button" id="excel-load" class="outline">Excel-Datei hochladen</button>
-      <button type="button" id="excel-save" class="outline">Meine Abos als Excel speichern</button>
-      <button type="button" id="excel-template" class="outline">Leere Vorlage herunterladen</button>
-    </div>
-    <h2>Backup</h2>
-    <p class="hint">Sichert alles, auch Farben und eigene Logos.</p>
-    <div class="data-buttons">
-      <button type="button" id="backup-save" class="outline">Backup speichern</button>
-      <button type="button" id="backup-load" class="outline">Backup laden</button>
-    </div>
-    <button type="button" id="data-close" class="primary">Schließen</button>
+  <dialog id="color" class="sheet" aria-labelledby="color-title">
+    <div class="sheet-head"><h2 id="color-title">Farbe</h2><button type="button" class="icon-button" data-close aria-label="Schließen">✕</button></div>
+    <div id="color-preview" class="color-preview"><span id="color-tile" class="tile" aria-hidden="true"></span><span id="color-name"></span></div>
+    <div id="pad" class="pad" role="slider" tabindex="0" aria-label="Sättigung und Helligkeit, mit den Pfeiltasten ändern"><span id="pad-knob" class="knob"></span></div>
+    <input type="range" id="hue" class="hue" min="0" max="359" step="1" aria-label="Farbton">
+    <p id="swatch-label" class="hint">Vorschläge</p>
+    <div id="swatches" class="swatches" role="group" aria-labelledby="swatch-label"></div>
+    <label class="field hex">Farbcode <input id="hex" maxlength="7" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
+    <button type="button" id="color-ok" class="primary">Farbe übernehmen</button>
   </dialog>
 
-  <dialog id="mail" aria-labelledby="mail-title">
-    <h2 id="mail-title">Mail-Erinnerung</h2>
-    <p class="hint">Ein kleines Skript in deinem eigenen Google-Konto schickt dir am Erinnerungstag morgens eine Mail. Dafür bekommt es Name, Preis und Datum der Abos, bei denen du „Per Mail“ anhakst.</p>
+  <dialog id="logo" class="sheet" aria-labelledby="logo-title">
+    <div class="sheet-head"><h2 id="logo-title">Logo</h2><button type="button" class="icon-button" data-close aria-label="Schließen">✕</button></div>
+    <form id="logo-form" novalidate>
+      <label class="field">Website des Anbieters
+        <input id="logo-web" type="text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="200" placeholder="z. B. netflix.com" enterkeyhint="go">
+      </label>
+      <p id="logo-status" class="message" role="status" hidden></p>
+      <button type="submit" id="logo-fetch" class="primary">Logo von der Website holen</button>
+    </form>
+    <p class="hint">Dafür wird nur die Adresse an einen Icon-Dienst geschickt (Icon Horse, Unavatar, DuckDuckGo oder Google).</p>
+    <div class="buttons">
+      <button type="button" id="logo-file" class="outline">Bild vom Gerät wählen</button>
+      <button type="button" id="logo-brand" class="outline">Markenlogo verwenden</button>
+      <button type="button" id="logo-none" class="outline">Nur Anfangsbuchstabe</button>
+    </div>
+    <input type="file" id="image-file" accept="image/*" hidden>
+  </dialog>
+
+  <dialog id="settings" class="sheet" aria-labelledby="settings-title">
+    <div class="sheet-head"><h2 id="settings-title">Einstellungen</h2><button type="button" class="icon-button" data-close aria-label="Schließen">✕</button></div>
+    <section id="cloud-section" hidden>
+      <h3>Dropbox</h3>
+      <p id="cloud-text" class="hint"></p>
+      <p id="cloud-last" class="last" hidden></p>
+      <div class="buttons">
+        <button type="button" id="cloud-connect" class="primary">Mit Dropbox verbinden</button>
+        <button type="button" id="cloud-now" class="outline">Jetzt abgleichen</button>
+        <button type="button" id="cloud-off" class="text-button">Verbindung trennen</button>
+      </div>
+    </section>
+    <section>
+      <h3>Mail-Erinnerung</h3>
+      <p class="hint">Dein eigenes Google-Skript schickt dir am Erinnerungstag eine Mail.</p>
+      <div class="buttons"><button type="button" id="mail-open" class="outline">Mail-Erinnerung einrichten</button></div>
+    </section>
+    <section>
+      <h3>Backup-Datei</h3>
+      <p class="hint">Enthält alles, auch Farben und Logos.</p>
+      <div class="buttons two">
+        <button type="button" id="backup-save" class="outline">Speichern</button>
+        <button type="button" id="backup-load" class="outline">Laden</button>
+      </div>
+    </section>
+    <section>
+      <h3>Excel</h3>
+      <p class="hint">Praktisch, um viele Abos am Rechner einzutragen.</p>
+      <div class="buttons two">
+        <button type="button" id="excel-save" class="outline">Speichern</button>
+        <button type="button" id="excel-load" class="outline">Laden</button>
+      </div>
+      <button type="button" id="excel-template" class="text-button">Leere Vorlage herunterladen</button>
+    </section>
+    <p class="hint credit">V12</p>
+    <input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <input type="file" id="backup-file" accept="application/json,.json" hidden>
+  </dialog>
+
+  <dialog id="mail" class="sheet" aria-labelledby="mail-title">
+    <div class="sheet-head"><h2 id="mail-title">Mail-Erinnerung</h2><button type="button" class="icon-button" data-close aria-label="Schließen">✕</button></div>
+    <p class="hint">Ein kleines Skript in deinem eigenen Google-Konto schickt dir am Erinnerungstag morgens eine Mail. Dafür bekommt es Name, Preis und Datum der Abos, bei denen du „Per Mail erinnern“ anhakst.</p>
     <details id="mail-guide">
       <summary>Skript einrichten, am besten am Rechner</summary>
       <ol>
@@ -143,10 +266,9 @@
       <label class="field">Mailadresse <input id="mail-to" type="email" autocomplete="email" maxlength="120"></label>
       <label class="field">Web-App-URL des Skripts <input id="mail-url" type="url" autocomplete="off" placeholder="https://script.google.com/…/exec" maxlength="300"></label>
       <p id="mail-status" class="message" role="status" hidden></p>
-      <div class="data-buttons">
+      <div class="buttons">
         <button type="submit" id="mail-save" class="primary">Speichern und Testmail senden</button>
         <button type="button" id="mail-off" class="outline">Mail-Erinnerung ausschalten</button>
-        <button type="button" id="mail-close" class="outline">Schließen</button>
       </div>
     </form>
   </dialog>
@@ -155,9 +277,9 @@
     <h2 id="confirm-title"></h2>
     <p id="confirm-text"></p>
     <div class="dialog-buttons">
-      <button type="button" id="confirm-no" class="outline">Abbrechen</button>
-      <button type="button" id="confirm-other" class="outline" hidden></button>
       <button type="button" id="confirm-yes" class="primary"></button>
+      <button type="button" id="confirm-other" class="outline" hidden></button>
+      <button type="button" id="confirm-no" class="outline">Abbrechen</button>
     </div>
   </dialog>
 </body>

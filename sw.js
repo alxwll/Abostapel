@@ -1,25 +1,14 @@
 'use strict';
 
 // Offline-Start: App-Dateien liegen im Cache und werden im Hintergrund aktualisiert.
-const SHELL = 'abos-app-v11';
+const SHELL = 'abos-app-v12';
 const ASSETS = 'abos-logos-v1';
-const FILES = ['./', 'style.css', 'excel.js', 'app.js', 'mail-skript.txt', 'data/marken.json', 'manifest.webmanifest', 'icons/app-180.png', 'icons/app-192.png', 'icons/app-512.png', 'icons/app-512-maskable.png', 'icons/logo.svg'];
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap';
+const FILES = ['./', 'style.css', 'config.js', 'excel.js', 'app.js', 'farbe-logo.js', 'mail.js', 'dropbox.js', 'daten.js', 'start.js', 'mail-skript.txt', 'fonts/schibsted-grotesk.woff2', 'data/marken.json', 'manifest.webmanifest', 'icons/app-180.png', 'icons/app-192.png', 'icons/app-512.png', 'icons/app-512-maskable.png', 'icons/logo.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL);
     await cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })));
-    // Die Schrift ist kein Muss: ohne sie nimmt die App die Systemschrift.
-    try {
-      const assets = await caches.open(ASSETS);
-      const css = await fetch(FONT_CSS);
-      if (css.ok) {
-        await assets.put(FONT_CSS, css.clone());
-        const urls = (await css.text()).match(/https:\/\/fonts\.gstatic\.com\/[^)'"]+/g) || [];
-        await Promise.all([...new Set(urls)].map((u) => assets.add(u)));
-      }
-    } catch { /* später erneut über fetch */ }
     await self.skipWaiting();
   })());
 });
@@ -50,8 +39,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  const font = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-  if (font || (url.origin === location.origin && url.pathname.includes('/logos/'))) {
+  if (url.origin === location.origin && url.pathname.includes('/logos/')) {
     event.respondWith(cacheFirst(request));
     return;
   }
@@ -60,7 +48,8 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith(new URL('about/', self.registration.scope).pathname)) return;
   const key = request.mode === 'navigate' ? './' : request;
   const update = (async () => {
-    const res = await fetch(request, request.mode === 'navigate' ? {} : { cache: 'no-cache' });
+    // Bei Seitenaufrufen ohne Anhängsel wie ?code=, das Dropbox bei der Anmeldung mitgibt
+    const res = await fetch(request.mode === 'navigate' ? './' : request, { cache: 'no-cache' });
     if (res.ok) await (await caches.open(SHELL)).put(key, res.clone());
     return res;
   })();
