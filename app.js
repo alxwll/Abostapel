@@ -401,7 +401,7 @@ const renderForm = () => {
   $('mail-row').hidden = !mailSetup;
   $('by-mail').checked = d.mail;
   $('mail-hint').hidden = !d.mail;
-  $('mail-hint').textContent = mailSetup && isDate(d.remind) ? 'Mail am ' + german(d.remind) + ' an ' + mailSetup.to + ', sobald du das Abo speicherst.' : 'Wähle oben ein Datum bei „Erinnern am“.';
+  $('mail-hint').textContent = mailSetup && isDate(d.remind) ? 'Mail am ' + german(d.remind) + ' an ' + mailSetup.to + ', sobald du das Abo speicherst.' : 'Wähle noch ein Datum bei „Erinnern am“.';
   if (event) $('calendar').href = calendarLink(event); else $('calendar').removeAttribute('href');
   $('contract-info').textContent = d.cancelled ? (d.end ? 'bis ' + german(d.end) : 'gekündigt') : !c ? '' : c.open ? 'monatlich kündbar' : c.ends ? 'endet ' + german(c.ends) : 'Frist ' + german(c.deadline);
 

@@ -44,7 +44,12 @@ $('members-more').addEventListener('click', () => setMembers(draft.members + 1))
 $('monthly').addEventListener('click', () => { draft.yearly = false; renderForm(); });
 $('yearly').addEventListener('click', () => { draft.yearly = true; renderForm(); });
 edit('remind', (v) => { draft.remind = v; draft.touched = true; });
-edit('by-mail', (v) => { draft.mail = v; if (v) draft.touched = true; }, 'change');
+edit('by-mail', (v) => {
+  draft.mail = v;
+  if (!v) return;
+  draft.touched = true;
+  if (!isDate(draft.remind)) $('remember').open = true; // ohne Datum gibt es keine Mail
+}, 'change');
 // Bei gespeicherten Abos gilt die Erinnerung sofort, auch wenn man danach nicht mehr speichert.
 const storeRemind = () => {
   const d = draft, part = { remind: d.touched ? d.remind : '', entered: !!d.entered };

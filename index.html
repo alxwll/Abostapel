@@ -92,6 +92,24 @@
         </button>
       </div>
 
+      <div id="mail-row">
+        <label class="check"><input type="checkbox" id="by-mail"> Per Mail erinnern</label>
+        <p id="mail-hint" class="hint"></p>
+      </div>
+
+      <details id="remember" class="card">
+        <summary><span>Erinnerung</span><span id="remember-info" class="info"></span></summary>
+        <div class="card-body">
+          <label class="field">Erinnern am <input type="date" id="remind"></label>
+          <a id="calendar" class="outline" target="_blank" rel="noopener">In Google Kalender eintragen</a>
+          <button type="button" id="ics" class="text-button">Andere Kalender-App</button>
+          <p id="calendar-hint" class="hint">Ohne diesen Schritt gibt es keine Benachrichtigung am Handy. Der Termin ist einmalig und fertig ausgefüllt, du speicherst ihn nur noch.</p>
+          <p id="calendar-missing" class="hint">Gib Name, Preis und ein Datum ab heute ein, dann kannst du den Termin in deinen Kalender eintragen.</p>
+          <p id="calendar-edit" class="hint"></p>
+          <button type="button" id="remind-remove" class="text-button">Erinnerung entfernen</button>
+        </div>
+      </details>
+
       <details id="share" class="card">
         <summary><span>Geteilt mit</span><span id="share-info" class="info"></span></summary>
         <div class="card-body">
@@ -142,23 +160,6 @@
               </label>
               <p class="hint">Ab dann steht das Abo oben in der Übersicht. Kalender und Mail findest du unter „Erinnerung“.</p>
             </div>
-          </div>
-        </div>
-      </details>
-
-      <details id="remember" class="card">
-        <summary><span>Erinnerung</span><span id="remember-info" class="info"></span></summary>
-        <div class="card-body">
-          <label class="field">Erinnern am <input type="date" id="remind"></label>
-          <a id="calendar" class="outline" target="_blank" rel="noopener">In Google Kalender eintragen</a>
-          <button type="button" id="ics" class="text-button">Andere Kalender-App</button>
-          <p id="calendar-hint" class="hint">Ohne diesen Schritt gibt es keine Benachrichtigung am Handy. Der Termin ist einmalig und fertig ausgefüllt, du speicherst ihn nur noch.</p>
-          <p id="calendar-missing" class="hint">Gib Name, Preis und ein Datum ab heute ein, dann kannst du den Termin in deinen Kalender eintragen.</p>
-          <p id="calendar-edit" class="hint"></p>
-          <button type="button" id="remind-remove" class="text-button">Erinnerung entfernen</button>
-          <div id="mail-row">
-            <label class="check"><input type="checkbox" id="by-mail"> Per Mail erinnern</label>
-            <p id="mail-hint" class="hint"></p>
           </div>
         </div>
       </details>

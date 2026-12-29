@@ -208,3 +208,5 @@ dialog h2 { margin: 0; font-size: 20px; line-height: 1.25; overflow-wrap: anywhe
 #mail-form { display: grid; gap: 14px; }
 #mail-form .buttons { margin-top: 0; }
 #mail-status { margin: 0; overflow-wrap: anywhere; }
+#mail-hint { margin-left: 36px; }
+#mail-hint:not([hidden]) { margin-top: -6px; }
