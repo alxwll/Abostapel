@@ -1,7 +1,9 @@
 'use strict';
 
 // Offline-Start: App-Dateien liegen im Cache und werden im Hintergrund aktualisiert.
-const SHELL = 'abos-app-v15';
+// Bei jeder Änderung hochzählen, gleich wie unten in den Einstellungen (index.html): kleine Änderung 2.4, großer Sprung 3.0.
+// Der Browser vergleicht nur, ob sich diese Datei geändert hat, die Höhe der Zahl spielt keine Rolle.
+const SHELL = 'abos-app-2.3';
 const ASSETS = 'abos-logos-v3';
 const FILES = ['./', 'style.css', 'config.js', 'excel.js', 'app.js', 'farbe-logo.js', 'mail.js', 'dropbox.js', 'daten.js', 'start.js', 'mail-skript.txt', 'fonts/schibsted-grotesk.woff2', 'data/marken.json', 'manifest.webmanifest', 'icons/app-180.png', 'icons/app-192.png', 'icons/app-512.png', 'icons/app-512-maskable.png', 'icons/logo.svg'];
 
