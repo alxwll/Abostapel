@@ -8,11 +8,15 @@ const DAY = 86400000;
 const COLORS = ['#5B3FD6', '#F26B1D', '#0B7A5B', '#F7A8C9', '#8A1C4A', '#A9B8D0', '#D92D20', '#FFC933', '#1F6FEB', '#12A5A5', '#6B4F3A', '#1F2937'];
 const MAX_MEMBERS = 12;
 
-// Marken, die in Simple Icons fehlen oder unter anderem Namen laufen: Name, Farbe, optional Logo.
+// Gängige Namen, die im Logo-Paket anders heißen oder dort fehlen: Name, Farbe, optional Logo.
+// Das Paket ist Simple Icons, ergänzt um Marken aus den älteren Fassungen 9.21 und 11.15 (Amazon, Microsoft, Adobe usw.).
 const EXTRA_BRANDS = [
-  ['Disney+', '#113CCF'], ['Disney Plus', '#113CCF'], ['Amazon Prime', '#00A8E1'], ['Prime Video', '#00A8E1'], ['Amazon', '#FF9900'],
-  ['ADAC', '#FFCC00'], ['Telekom', '#E20074'], ['MagentaTV', '#E20074'], ['Adobe', '#FF0000'], ['Microsoft', '#0078D4'], ['Office 365', '#D83B01'],
-  ['Xbox', '#107C10'], ['Nintendo', '#E60012'], ['OpenAI', '#0D8267'], ['ChatGPT', '#0D8267'], ['Canva', '#00C4CC'],
+  ['Disney+', '#113CCF'], ['Disney Plus', '#113CCF'], ['Amazon Prime', '#00A8E1', 'amazon'], ['Prime Video', '#00A8E1', 'amazon'], ['Amazon', '#FF9900', 'amazon'],
+  ['Kindle', '#FF9900', 'amazon'], ['ADAC', '#FFCC00'], ['Telekom', '#E20074', 'deutschetelekom'], ['MagentaTV', '#E20074', 'deutschetelekom'], ['Adobe', '#FF0000', 'adobe'],
+  ['Microsoft', '#0078D4', 'microsoft'], ['Microsoft 365', '#D83B01', 'microsoftoffice'], ['Microsoft Office', '#D83B01', 'microsoftoffice'], ['MS Office', '#D83B01', 'microsoftoffice'],
+  ['MS 365', '#D83B01', 'microsoftoffice'], ['M365', '#D83B01', 'microsoftoffice'], ['Office', '#D83B01', 'microsoftoffice'], ['Office 365', '#D83B01', 'microsoftoffice'],
+  ['Outlook', '#0078D4', 'microsoftoutlook'], ['OneDrive', '#0078D4', 'microsoftonedrive'], ['Xbox', '#107C10', 'xbox'], ['Game Pass', '#107C10', 'xbox'], ['Nintendo', '#E60012', 'nintendoswitch'],
+  ['OpenAI', '#0D8267', 'openai'], ['ChatGPT', '#0D8267', 'openai'], ['Canva', '#00C4CC', 'canva'],
   ['iCloud+', '#3693F3', 'icloud'], ['WOW', '#5B1FE0'], ['Joyn', '#1A1A1A'], ['RTL+', '#D9042B']
 ];
 
@@ -115,13 +119,16 @@ const brandsReady = fetch('data/marken.json').then((r) => { if (!r.ok) throw new
   rows.forEach(([title, slug, hex]) => add(title, { hex: '#' + hex, slug }));
   rows.forEach(([, slug, hex, ...aliases]) => aliases.forEach((a) => add(a, { hex: '#' + hex, slug })));
 }).catch(() => {});
-// „Spotify Family“ findet auch „Spotify“
+// „Spotify Family“ findet auch „Spotify“, „Microsoft/Office“ und „GoogleOne“ werden wie einzelne Wörter gelesen
 const findBrand = (name) => {
-  const words = norm(name).split(' ');
-  while (words.length && words[0]) {
-    const hit = brands.get(words.join(' '));
-    if (hit) return hit;
-    words.pop();
+  const spaced = (s) => s.replace(/[^\p{L}\p{N}+.]+/gu, ' ');
+  for (const text of [name, spaced(name), spaced(name.replace(/(\p{Ll}{2})(\p{Lu})/gu, '$1 $2'))]) {
+    const words = norm(text).split(' ');
+    while (words.length && words[0]) {
+      const hit = brands.get(words.join(' '));
+      if (hit) return hit;
+      words.pop();
+    }
   }
   return null;
 };

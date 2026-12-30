@@ -104,9 +104,13 @@ const restoreDraft = () => {
 if (!new URLSearchParams(location.search).has('state') && restoreDraft()) Cloud.start();
 else { history.replaceState(null, ''); showHome(); Cloud.start(); }
 
-// Logos nachladen, die beim Speichern nicht verfügbar waren
-Promise.all(items.filter((x) => x.brand && x.brand.slug && !x.brand.path).map(async (x) => { x.brand.path = await loadPath(x.brand.slug); return x.brand.path; }))
-  .then((loaded) => { if (loaded.some(Boolean)) { commit(items, true); if (!draft) renderHome(); } });
+// Logos nachladen, die beim Speichern nicht verfügbar waren oder erst später ins Paket kamen
+brandsReady.then(() => Promise.all(items.map(async (x) => {
+  if (!x.useBrand || (x.brand && x.brand.path)) return false;
+  const hit = x.brand && x.brand.slug ? x.brand : findBrand(x.name), path = hit && hit.slug ? await loadPath(hit.slug) : '';
+  if (path) x.brand = { ...hit, path };
+  return !!path;
+}))).then((loaded) => { if (loaded.some(Boolean)) { commit(items, true); if (!draft) renderHome(); } });
 
 // Chrome auf Android meldet der installierten App manchmal eine zu große Höhe, vor allem nach einem Neuladen.
 // Dann läge der Knopf unten halb hinter der Navigationsleiste. Deshalb hier auf die sichtbare Höhe begrenzen.

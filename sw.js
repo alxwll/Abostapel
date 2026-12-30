@@ -1,8 +1,8 @@
 'use strict';
 
 // Offline-Start: App-Dateien liegen im Cache und werden im Hintergrund aktualisiert.
-const SHELL = 'abos-app-v13';
-const ASSETS = 'abos-logos-v1';
+const SHELL = 'abos-app-v14';
+const ASSETS = 'abos-logos-v2';
 const FILES = ['./', 'style.css', 'config.js', 'excel.js', 'app.js', 'farbe-logo.js', 'mail.js', 'dropbox.js', 'daten.js', 'start.js', 'mail-skript.txt', 'fonts/schibsted-grotesk.woff2', 'data/marken.json', 'manifest.webmanifest', 'icons/app-180.png', 'icons/app-192.png', 'icons/app-512.png', 'icons/app-512-maskable.png', 'icons/logo.svg'];
 
 self.addEventListener('install', (event) => {
