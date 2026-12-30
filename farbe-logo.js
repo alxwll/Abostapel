@@ -114,7 +114,8 @@ const fetchIcon = async (host) => {
     try {
       const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 7000);
       const res = await fetch(url(host), { signal: abort.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }).finally(() => clearTimeout(timer));
-      if (!res.ok) continue;
+      // Icon Horse malt zu unbekannten Adressen selbst einen grauen Buchstaben, das ist kein Logo
+      if (!res.ok || res.headers.get('x-icon-fallback') === 'true') continue;
       const hit = await shrink(await res.blob());
       if (!best || hit.size > best.size) best = hit;
       if (best.size >= 64) return best;
