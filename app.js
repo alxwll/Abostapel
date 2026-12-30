@@ -10,8 +10,9 @@ const MAX_MEMBERS = 12;
 
 // Gängige Namen, die im Logo-Paket anders heißen oder dort fehlen: Name, Farbe, optional Logo.
 // Das Paket ist Simple Icons, ergänzt um Marken aus den älteren Fassungen 9.21 und 11.15 (Amazon, Microsoft, Adobe usw.).
+// Disney+ stammt aus „Custom Brand Icons“ (MIT, https://github.com/elax46/custom-brand-icons).
 const EXTRA_BRANDS = [
-  ['Disney+', '#113CCF'], ['Disney Plus', '#113CCF'], ['Amazon Prime', '#00A8E1', 'amazon'], ['Prime Video', '#00A8E1', 'amazon'], ['Amazon', '#FF9900', 'amazon'],
+  ['Amazon Prime', '#00A8E1', 'amazon'], ['Prime Video', '#00A8E1', 'amazon'], ['Amazon', '#FF9900', 'amazon'],
   ['Kindle', '#FF9900', 'amazon'], ['ADAC', '#FFCC00'], ['Telekom', '#E20074', 'deutschetelekom'], ['MagentaTV', '#E20074', 'deutschetelekom'], ['Adobe', '#FF0000', 'adobe'],
   ['Microsoft', '#0078D4', 'microsoft'], ['Microsoft 365', '#D83B01', 'microsoftoffice'], ['Microsoft Office', '#D83B01', 'microsoftoffice'], ['MS Office', '#D83B01', 'microsoftoffice'],
   ['MS 365', '#D83B01', 'microsoftoffice'], ['M365', '#D83B01', 'microsoftoffice'], ['Office', '#D83B01', 'microsoftoffice'], ['Office 365', '#D83B01', 'microsoftoffice'],
