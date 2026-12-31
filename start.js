@@ -4,7 +4,7 @@
 $('show-month').addEventListener('click', () => { yearView = false; renderHome(); });
 $('show-year').addEventListener('click', () => { yearView = true; renderHome(); });
 $('add').addEventListener('click', () => openForm(null));
-const openSettings = () => { message(''); $('excel-save').disabled = $('backup-save').disabled = !items.length; Cloud.render(); $('settings').showModal(); };
+const openSettings = () => { message(''); $('excel-save').disabled = $('backup-save').disabled = !items.length; Cloud.render(); renderPush(); $('settings').showModal(); };
 $('settings-open').addEventListener('click', openSettings);
 $('empty-restore').addEventListener('click', openSettings);
 [['backup-save', saveBackup], ['excel-save', saveExcel], ['excel-template', saveTemplate], ['backup-load', () => $('backup-file').click()], ['excel-load', () => $('excel-file').click()]]
@@ -43,6 +43,7 @@ $('members-less').addEventListener('click', () => setMembers(draft.members - 1))
 $('members-more').addEventListener('click', () => setMembers(draft.members + 1));
 $('monthly').addEventListener('click', () => { draft.yearly = false; renderForm(); });
 $('yearly').addEventListener('click', () => { draft.yearly = true; renderForm(); });
+$('push-take').addEventListener('click', () => { draft.touched = true; formError(''); renderForm(); });
 edit('remind', (v) => { draft.remind = v; draft.touched = true; });
 edit('by-mail', (v) => {
   draft.mail = v;
@@ -64,7 +65,12 @@ const handOver = () => {
   try { localStorage.setItem(DRAFT, JSON.stringify(draft)); } catch { /* Entwurf ist nur ein Komfort */ }
 };
 $('calendar').addEventListener('click', handOver);
-$('ics').addEventListener('click', () => { const e = calendarEvent(draft); if (e) { offerFile(calendarFile(e), 'abo-erinnerung.ics', 'Kalendertermin'); handOver(); } });
+$('ics').addEventListener('click', () => {
+  const e = calendarEvent(draft);
+  if (!e) return;
+  if (Handy) Handy.calendar(e.day, e.title, e.text); else offerFile(calendarFile(e), 'abo-erinnerung.ics', 'Kalendertermin');
+  handOver();
+});
 $('remind-remove').addEventListener('click', () => {
   Object.assign(draft, { entered: '', touched: draft.mail });
   storeRemind();
@@ -86,6 +92,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 
 /* Start */
 syncMail();
+syncPush();
 const restoreDraft = () => {
   let d;
   try { d = JSON.parse(localStorage.getItem(DRAFT)); } catch { return false; }

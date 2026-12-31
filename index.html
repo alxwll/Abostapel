@@ -18,6 +18,8 @@
   <script src="app.js" defer></script>
   <script src="farbe-logo.js" defer></script>
   <script src="mail.js" defer></script>
+  <script src="push.js" defer></script>
+  <script src="abgleich.js" defer></script>
   <script src="dropbox.js" defer></script>
   <script src="daten.js" defer></script>
   <script src="start.js" defer></script>
@@ -101,6 +103,8 @@
         <summary><span>Erinnerung</span><span id="remember-info" class="info"></span></summary>
         <div class="card-body">
           <label class="field">Erinnern am <input type="date" id="remind"></label>
+          <p id="push-hint" class="hint" hidden></p>
+          <button type="button" id="push-take" class="outline" hidden>An diesem Tag erinnern</button>
           <a id="calendar" class="outline" target="_blank" rel="noopener">In Google Kalender eintragen</a>
           <button type="button" id="ics" class="text-button">Andere Kalender-App</button>
           <p id="calendar-hint" class="hint">Ohne diesen Schritt gibt es keine Benachrichtigung am Handy. Der Termin ist einmalig und fertig ausgefüllt, du speicherst ihn nur noch.</p>
@@ -222,6 +226,14 @@
         <button type="button" id="cloud-off" class="text-button">Verbindung trennen</button>
       </div>
     </section>
+    <section id="push-section" hidden>
+      <h3>Push-Benachrichtigungen</h3>
+      <p id="push-text" class="hint"></p>
+      <div class="buttons">
+        <button type="button" id="push-allow" class="primary">Benachrichtigungen erlauben</button>
+        <button type="button" id="push-test" class="outline">Test-Benachrichtigung senden</button>
+      </div>
+    </section>
     <section>
       <h3>Mail-Erinnerung</h3>
       <p class="hint">Dein eigenes Google-Skript schickt dir am Erinnerungstag eine Mail.</p>
@@ -244,14 +256,14 @@
       </div>
       <button type="button" id="excel-template" class="text-button">Leere Vorlage herunterladen</button>
     </section>
-    <p class="hint credit">Version 2.4</p>
+    <p class="hint credit">Version 2.5<span id="apk-version"></span></p>
     <input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     <input type="file" id="backup-file" accept="application/json,.json" hidden>
   </dialog>
 
   <dialog id="mail" class="sheet" aria-labelledby="mail-title">
     <div class="sheet-head"><h2 id="mail-title">Mail-Erinnerung</h2><button type="button" class="icon-button" data-close aria-label="Schließen">✕</button></div>
-    <p class="hint">Ein kleines Skript in deinem eigenen Google-Konto schickt dir am Erinnerungstag morgens eine Mail. Dafür bekommt es Name, Preis und Datum der Abos, bei denen du „Per Mail erinnern“ anhakst.</p>
+    <p class="hint">Ein kleines Skript in deinem eigenen Google-Konto schickt dir am Erinnerungstag morgens eine Mail. Dafür bekommt es Name, Preis und Datum der Abos, bei denen du „Per Mail erinnern“ anhakst. Mit Dropbox gilt die Einrichtung auf allen verbundenen Geräten.</p>
     <details id="mail-guide">
       <summary>Skript einrichten, am besten am Rechner</summary>
       <ol>

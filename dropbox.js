@@ -1,14 +1,17 @@
 'use strict';
 
 /* Sicherung in Dropbox: Anmeldung mit OAuth und PKCE direkt aus dem Browser, ohne eigenen Server.
-   Es gibt eine Datei im App-Ordner. Hochgeladen wird nur auf den Stand, den dieses Gerät kennt, sonst kommt eine Rückfrage. */
+   Es gibt eine Datei im App-Ordner. Haben zwei Geräte etwas geändert, werden beide Stände zusammengeführt (abgleich.js). */
 const Cloud = (() => {
   const KEY = 'abostapel-dropbox', PKCE = 'abostapel-dropbox-pkce';
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch { /* Speicher voll */ } };
-  let st = read(KEY), busy = false, again = false, error = '', needLogin = false, timer = 0, changes = 0;
+  let st = read(KEY), busy = false, again = false, error = '', needLogin = false, timer = 0, changes = 0, waiting = false;
   if (st && (!st.rt || !CONFIG.dropboxKey)) st = null;
-  const save = () => write(KEY, st);
+  // Bis Version 2.4 fehlte der Vergleichsstand
+  if (st && !st.v) Object.assign(st, { v: 2, base: st.rev && !st.dirty ? Merge.marks(items) : null, dirty: true });
+  const tellApp = () => { if (Handy) Handy.cloud(st ? JSON.stringify({ key: CONFIG.dropboxKey, file: CONFIG.dropboxFile, rt: st.rt, dirty: !!st.dirty }) : ''); };
+  const save = () => { write(KEY, st); tellApp(); };
   const time = (ms) => { const d = new Date(ms), t = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? 'heute um ' + t : 'am ' + d.toLocaleDateString('de-DE') + ' um ' + t; };
   const home = () => location.origin + location.pathname.replace(/index\.html$/, '');
 
@@ -31,7 +34,7 @@ const Cloud = (() => {
   /* Anmeldung */
   const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const connect = async () => {
-    const verifier = b64(crypto.getRandomValues(new Uint8Array(48))), state = b64(crypto.getRandomValues(new Uint8Array(16)));
+    const verifier = b64(crypto.getRandomValues(new Uint8Array(48))), state = (Handy ? 'apk-' : '') + b64(crypto.getRandomValues(new Uint8Array(16)));
     const challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     write(PKCE, { verifier, state });
     location.href = 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id: CONFIG.dropboxKey, response_type: 'code', redirect_uri: home(), code_challenge: challenge, code_challenge_method: 'S256', state, token_access_type: 'offline' });
@@ -45,8 +48,16 @@ const Cloud = (() => {
   const expiry = (data) => Date.now() + ((data.expires_in || 3600) - 60) * 1000;
   // Rückkehr von Dropbox: Code gegen Zugang tauschen
   const finishLogin = async () => {
-    const q = new URLSearchParams(location.search), code = q.get('code');
+    const query = Handy ? Handy.takeLogin() : location.search, q = new URLSearchParams(query), code = q.get('code');
     if (!code && !q.get('error')) return;
+    // Die Android-App meldet sich im Browser an. Dropbox kehrt hierher zurück, von hier geht es weiter in die App.
+    if (!Handy && String(q.get('state')).startsWith('apk-')) {
+      const back = () => { location.href = 'abostapel://dropbox' + query; };
+      history.replaceState(null, '', location.pathname);
+      ask('Weiter in der Abostapel APK', 'Die Dropbox-Anmeldung wird dort abgeschlossen.', 'Zur Abostapel APK', back);
+      setTimeout(back, 500);
+      return;
+    }
     const pkce = read(PKCE);
     write(PKCE, null);
     history.replaceState(null, '', location.pathname);
@@ -54,7 +65,9 @@ const Cloud = (() => {
     if (!pkce || pkce.state !== q.get('state')) return message('Die Dropbox-Anmeldung passt nicht zu diesem Gerät. Versuche es noch einmal.');
     try {
       const data = await askToken({ code, grant_type: 'authorization_code', redirect_uri: home(), code_verifier: pkce.verifier });
-      st = { at: data.access_token, exp: expiry(data), rt: data.refresh_token, rev: '', dirty: items.length > 0, last: 0 };
+      // Dasselbe Konto wie vorher: Der letzte gemeinsame Stand gilt weiter
+      const old = st && st.account && st.account === data.account_id ? st : { rev: '', base: null, last: 0 };
+      st = { ...old, v: 2, at: data.access_token, exp: expiry(data), rt: data.refresh_token, account: data.account_id || '', dirty: items.length > 0 };
       needLogin = false;
       error = '';
       save();
@@ -88,46 +101,38 @@ const Cloud = (() => {
     if (!r) throw new Error('weg');
     const data = await r.json();
     if (!data || data.app !== 'abostapel' || !Array.isArray(data.items)) throw new Error('format');
-    return cleanList(data.items);
+    return { list: cleanList(data.items), mail: Merge.cleanMail(data.mail) };
   };
   // rev leer: nur anlegen, wenn es noch keine Datei gibt. Liefert false, wenn Dropbox inzwischen einen anderen Stand hat.
   const upload = async (rev) => {
-    const at = changes;
+    const at = changes, base = Merge.marks(items), mail = sharedMail();
     const mode = rev ? { '.tag': 'update', update: rev } : 'add';
-    const r = await call('https://content.dropboxapi.com/2/files/upload', { 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': JSON.stringify({ path: CONFIG.dropboxFile, mode, autorename: false, mute: true }) }, JSON.stringify(backupData()));
+    const r = await call('https://content.dropboxapi.com/2/files/upload', { 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': JSON.stringify({ path: CONFIG.dropboxFile, mode, autorename: false, mute: true }) }, JSON.stringify({ ...backupData(), mail, push: pushList() }));
     if (!r) return false;
     if (!st) return true;
-    Object.assign(st, { rev: (await r.json()).rev, dirty: changes !== at, last: Date.now() });
+    Object.assign(st, { rev: (await r.json()).rev, base, mail: Merge.mailMark(mail), dirty: changes !== at, last: Date.now() });
     save();
     return true;
   };
-  const takeRemote = (list, m) => {
-    if (!commit(list, true)) throw new Error('voll');
-    Object.assign(st, { rev: m.rev, dirty: false, last: Date.parse(m.server_modified) || Date.now() });
-    save();
-    if (!draft) renderHome();
-  };
-
   const syncOnce = async () => {
     const m = await meta();
     if (!st) return;
     if (!m) { if (items.length || st.rev) await upload(''); return; }
     if (m.rev === st.rev) { if (st.dirty && !await upload(st.rev)) again = true; return; }
-    const before = changes, list = await download();
+    const remote = await download();
     if (!st) return;
-    const same = JSON.stringify(list) === JSON.stringify(cleanList(items));
-    if ((!st.dirty && changes === before) || !items.length && !st.rev || same) {
-      const news = !same;
-      takeRemote(list, m);
-      if (news && !draft) message(count(list.length) + ' aus Dropbox geladen.');
-      return;
-    }
-    // Beide Seiten geändert: nie still überschreiben. Das Formular wird nicht unterbrochen, die Frage kommt danach.
-    if (draft || document.querySelector('dialog[open]:not(#settings)')) { error = 'Dropbox hat einen anderen Stand als dieses Gerät.'; return; }
-    ask('Welcher Stand soll gelten?', 'Dieses Gerät: ' + count(items.length) + '\nDropbox: ' + count(list.length) + ', geändert ' + time(Date.parse(m.server_modified)) + '\n\nDer andere Stand wird ersetzt.',
-      'Stand aus Dropbox laden', () => { if (st) { takeRemote(list, m); error = ''; render(); message(count(list.length) + ' aus Dropbox geladen.'); } },
-      { other: 'Stand dieses Geräts behalten', otherAction: () => { if (st) { Object.assign(st, { rev: m.rev, dirty: true }); save(); sync(); } }, no: 'Später entscheiden' });
-    error = 'Dropbox hat einen anderen Stand als dieses Gerät. Tippe auf „Jetzt abgleichen“.';
+    // Ein offenes Formular wird nicht gestört. Zusammengeführt wird, sobald es zu ist.
+    if (draft || document.querySelector('dialog[open]:not(#settings)')) { waiting = true; return; }
+    const list = Merge.lists(items, remote.list, st.base, !!st.rev), mail = Merge.mails(sharedMail(), remote.mail, st.mail);
+    const news = !Merge.sameList(list, items);
+    if (Merge.mailMark(mail) !== Merge.mailMark(sharedMail())) adoptMail(mail);
+    if (!commit(list, true)) throw new Error('voll');
+    const open = !Merge.sameList(list, remote.list) || (remote.mail === undefined ? !!mail : Merge.mailMark(mail) !== Merge.mailMark(remote.mail));
+    Object.assign(st, { rev: m.rev, base: Merge.marks(remote.list), mail: remote.mail === undefined ? st.mail : Merge.mailMark(remote.mail), dirty: open, last: Date.parse(m.server_modified) || Date.now() });
+    save();
+    renderHome();
+    if (news) message('Änderungen aus Dropbox übernommen.');
+    if (open && !await upload(m.rev)) again = true;
   };
   const sync = async () => {
     if (!st) return;
@@ -154,6 +159,9 @@ const Cloud = (() => {
     clearTimeout(timer);
     timer = setTimeout(sync, 1500);
   };
+  const idle = () => { if (waiting) { waiting = false; clearTimeout(timer); timer = setTimeout(sync, 300); } };
+  document.querySelectorAll('dialog').forEach((d) => d.addEventListener('close', () => { if (!draft) idle(); }));
+  const login = async () => { await finishLogin(); render(); await sync(); };
   const disconnect = () => ask('Dropbox trennen?', 'Deine Abos bleiben auf diesem Gerät, die Datei in Dropbox bleibt auch bestehen. Neue Änderungen werden nicht mehr gesichert.', 'Trennen', () => {
     clearTimeout(timer);
     st = null; error = ''; needLogin = false;
@@ -166,6 +174,6 @@ const Cloud = (() => {
   // Beim Verlassen der App sofort sichern, falls noch etwas offen ist
   document.addEventListener('visibilitychange', () => { if (!document.hidden || (st && st.dirty)) sync(); });
   window.addEventListener('online', sync);
-  const start = async () => { render(); if (!CONFIG.dropboxKey) return; await finishLogin(); render(); await sync(); };
-  return { changed, start, render, on: () => !!st };
+  const start = async () => { render(); tellApp(); if (CONFIG.dropboxKey) await login(); };
+  return { changed, start, login, idle, render, on: () => !!st };
 })();

@@ -7,6 +7,7 @@ const APP_URL = 'https://alxwll.github.io/Abostapel/';
 const DAY = 86400000;
 const COLORS = ['#5B3FD6', '#F26B1D', '#0B7A5B', '#F7A8C9', '#8A1C4A', '#A9B8D0', '#D92D20', '#FFC933', '#1F6FEB', '#12A5A5', '#6B4F3A', '#1F2937'];
 const MAX_MEMBERS = 12;
+const Handy = window.AbostapelApp || null; // Brücke zur Android-App „Abostapel APK“, im Browser leer
 
 // Gängige Namen, die im Logo-Paket anders heißen oder dort fehlen: Name, Farbe, optional Logo.
 // Das Paket ist Simple Icons, ergänzt um Marken aus den älteren Fassungen 9.21 und 11.15 (Amazon, Microsoft, Adobe usw.).
@@ -211,7 +212,8 @@ const cleanItem = (x) => {
     ownColor: typeof x.ownColor === 'boolean' ? x.ownColor : x.useBrand === false,
     useBrand: x.useBrand !== false,
     brand: b && isHex(b.hex) ? { hex: b.hex, slug: String(b.slug || ''), path: typeof b.path === 'string' ? b.path : '' } : null,
-    image: isImage(x.image) && !hiddenImage ? x.image : ''
+    image: isImage(x.image) && !hiddenImage ? x.image : '',
+    at: whole(x.at, 0, 1e14, 0) // zuletzt geändert, entscheidet beim Abgleich zwischen zwei Geräten
   };
 };
 const cleanList = (list) => {
@@ -225,10 +227,15 @@ let items = readStore();
 let yearView = false, draft = null, snapshot = '', outdated = false;
 // fromCloud: Der Stand kommt aus Dropbox und muss nicht wieder hochgeladen werden.
 const commit = (next, fromCloud = false) => {
+  if (!fromCloud) {
+    const before = new Map(items.map((x) => [x.id, x]));
+    next = next.map((x) => before.has(x.id) && Merge.same(x, before.get(x.id)) ? x : { ...x, at: Date.now() });
+  }
   try { localStorage.setItem(STORE, JSON.stringify({ version: 2, items: next })); } catch { return false; }
   items = next;
   if (!fromCloud) Cloud.changed();
   syncMail();
+  syncPush();
   return true;
 };
 const reloadIfIdle = () => { if (outdated && !draft && !document.querySelector('dialog[open]')) location.reload(); };
@@ -278,7 +285,7 @@ const renderHome = () => {
     const info = make('span', 'row-info', rowText(x).join(', '));
     const marks = make('span', 'marks');
     if (mailSetup && x.mail && openRemind(x)) marks.append(mark('Mail am ' + german(x.remind), ENVELOPE));
-    if (x.entered && openRemind(x)) marks.append(mark('Erinnerung am ' + german(x.remind), BELL));
+    if ((x.entered || Handy) && openRemind(x)) marks.append(mark('Erinnerung am ' + german(x.remind), BELL));
     if (marks.childNodes.length) info.append(' ', marks);
     text.append(make('span', 'row-name', x.name), info);
     if (x.members > 1) {
@@ -317,7 +324,7 @@ const setSelect = (el, value) => {
   if (![...el.options].some((o) => o.value === String(value))) el.add(new Option(value + ' Monate', value));
   el.value = String(value);
 };
-const themeColor = (color) => { document.querySelector('meta[name="theme-color"]').content = color; };
+const themeColor = (color) => { document.querySelector('meta[name="theme-color"]').content = color; if (Handy) Handy.color(color); };
 
 const calendarEvent = (d) => {
   const x = asItem(d), name = x.name.trim();
@@ -402,7 +409,11 @@ const renderForm = () => {
   $('calendar').hidden = $('ics').hidden = !event;
   $('calendar-hint').hidden = !event || !!d.entered;
   $('calendar-missing').hidden = !!event;
-  $('calendar-edit').hidden = $('remind-remove').hidden = !d.entered;
+  $('calendar-edit').hidden = !d.entered;
+  $('remind-remove').hidden = !d.entered && !(Handy && d.id && d.touched && d.remind);
+  $('push-hint').hidden = !Handy || !event;
+  $('push-hint').textContent = !event ? '' : 'Push-Benachrichtigung am ' + german(d.remind) + ' gegen ' + PUSH_HOUR + ' Uhr' + (d.touched ? ', sobald das Abo gespeichert ist.' : ', wenn du dieses Datum übernimmst.');
+  $('push-take').hidden = !Handy || !event || d.touched;
   $('calendar-edit').textContent = !d.entered ? '' : d.entered === d.remind
     ? 'Erinnerung am ' + german(d.entered) + ' an den Kalender übergeben. Änderst oder entfernst du sie hier, pass auch den Termin im Kalender an.'
     : 'Im Kalender steht noch der ' + german(d.entered) + '. Trage das neue Datum ein und lösche dort den alten Termin.';
@@ -470,6 +481,7 @@ const showHome = () => {
   $('home').hidden = false;
   themeColor(homeColor());
   renderHome();
+  Cloud.idle();
   reloadIfIdle();
 };
 const closeForm = () => { draft = null; if (history.state && history.state.form) history.back(); else showHome(); };
@@ -520,6 +532,7 @@ $('confirm-other').addEventListener('click', () => { const action = onOther; $('
 
 /* Dateien: am Handy über „Teilen“, sonst als Download */
 const offerFile = async (blob, name, done) => {
+  if (Handy) return Handy.save(name, blob.type, await toBase64(blob));
   const file = new File([blob], name, { type: blob.type });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }

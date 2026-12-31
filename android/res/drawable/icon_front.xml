@@ -1,0 +1,14 @@
+<!-- Das A der Web-App, dazu eine Glocke zum Unterscheiden -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+  <group android:scaleX="0.62" android:scaleY="0.62" android:pivotX="256" android:pivotY="256">
+    <path android:fillColor="#ffcc00" android:pathData="M200,92H312L334.3,152H177.7Z" />
+    <path android:fillColor="#f7a8c9" android:pathData="M177.7,152H334.3L362.6,228H265.45L256,196L246.55,228H149.4Z" />
+    <path android:fillColor="#f26b1d" android:pathData="M149.4,228H246.55L230,284H282L265.45,228H362.6L396.8,320H115.2Z" />
+    <path android:fillColor="#8f7bf5" android:pathData="M115.2,320H396.8L434,420H326L306,356H206L186,420H78Z" />
+  </group>
+  <path android:fillColor="#14213d" android:pathData="M352,276a46,46 0 1,0 0.1,0z" />
+  <path android:fillColor="#ffffff" android:pathData="M352,284a38,38 0 1,0 0.1,0z" />
+  <group android:translateX="328" android:translateY="298" android:scaleX="2" android:scaleY="2">
+    <path android:fillColor="#14213d" android:pathData="M12,2a1.5,1.5 0,0 0,-1.5 1.5v0.7A6.5,6.5 0,0 0,5.5 10.5V15l-2,2.5V19h17v-1.500l-2,-2.5v-4.5a6.5,6.5 0,0 0,-5 -6.300v-0.700A1.5,1.5 0,0 0,12 2zM9.5,20.5a2.5,2.5 0,0 0,5 0z" />
+  </group>
+</vector>

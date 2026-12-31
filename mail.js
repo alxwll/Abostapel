@@ -6,6 +6,13 @@ const readMail = () => {
 };
 let mailSetup = readMail();
 let mailBusy = false;
+// Über Dropbox teilen sich alle Geräte eine Einrichtung und eine Kennung, sonst käme jede Mail doppelt.
+const sharedMail = () => mailSetup ? { url: mailSetup.url, to: mailSetup.to, device: mailSetup.device, version: mailSetup.version || 1 } : null;
+const adoptMail = (m) => {
+  const before = mailSetup;
+  storeMail(m);
+  if (before && m && before.device !== m.device) callScript(before, { action: 'sync', reminders: [] }).catch(() => {});
+};
 const storeMail = (m) => { mailSetup = m; try { if (m) localStorage.setItem(MAIL, JSON.stringify(m)); else localStorage.removeItem(MAIL); } catch { /* beim nächsten Start neu eingeben */ } };
 const mailReminders = () => items.filter((x) => x.mail && openRemind(x)).map((x) => {
   const r = reasonOf(x, x.remind), price = euro(myCents(x)), period = x.yearly ? 'pro Jahr' : 'pro Monat';
@@ -78,6 +85,7 @@ const saveMail = async () => {
     // Ein früher eingetragenes Skript soll nichts mehr doppelt schicken
     if (mailSetup && mailSetup.url !== url) await callScript(mailSetup, { action: 'sync', reminders: [] }).catch(() => {});
     storeMail(setup);
+    Cloud.changed();
     $('mail-off').hidden = false;
     $('mail-guide').open = false;
     mailStatus('Testmail an ' + to + ' ist unterwegs. Schau auch im Spam nach. Im Abo kannst du jetzt „Zusätzlich per Mail erinnern“ anhaken.' + (setup.version < MAIL_VERSION ? ' ' + OLD_SCRIPT : ''));
@@ -93,6 +101,7 @@ const stopMail = async () => {
     await mailIdle();
     await callScript(mailSetup, { action: 'sync', reminders: [] });
     storeMail(null);
+    Cloud.changed();
     $('mail').close();
     renderHome();
     message('Mail-Erinnerung ausgeschaltet, geplante Mails sind gelöscht.');
