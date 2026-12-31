@@ -13,6 +13,7 @@ import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -46,6 +47,11 @@ public class MainActivity extends Activity {
     web.addJavascriptInterface(new Bridge(), "AbostapelApp");
     web.setWebViewClient(new WebViewClient() {
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !isApp(r.getUrl()) && openOutside(r.getUrl()); }
+      // Android beendet die Anzeige im Hintergrund manchmal, um Speicher zu sparen. Dann neu laden statt abstürzen.
+      @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+        recreate();
+        return true;
+      }
       @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
         if (!r.isForMainFrame()) return;
         v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='font:18px sans-serif;padding:80px 28px;background:#fff;color:#14213d'><h2>Keine Verbindung</h2>"
